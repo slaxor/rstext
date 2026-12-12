@@ -3,8 +3,9 @@
 //! The same line shows messages until the next key press.
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use super::files::Purpose;
 use super::{Action, Editor, Input};
 use crate::canvas::{Canvas, Rect};
 use crate::command;
@@ -30,10 +31,6 @@ pub(super) enum Prompt {
         at: Range<usize>,
         count: usize,
     },
-    SaveAs,
-    SaveSelection,
-    InsertFile,
-    FindFile,
     Pipe,
     Filter,
     Command,
@@ -115,7 +112,7 @@ impl Editor {
 
     pub(super) fn save(&mut self) -> Action {
         if self.doc.borrow().path.is_none() {
-            return self.open_prompt(Prompt::SaveAs, "");
+            return self.pick(Purpose::SaveAs);
         }
         let saved = self.doc.borrow_mut().save();
         match saved {
@@ -185,10 +182,6 @@ impl Editor {
             Prompt::Query { count, .. } => {
                 format!("Replace this? y: yes  n: no  l: last  a: all  q: quit   ({count} done)")
             }
-            Prompt::SaveAs => "Save as: ".into(),
-            Prompt::SaveSelection => "Save selection as: ".into(),
-            Prompt::InsertFile => "Insert file: ".into(),
-            Prompt::FindFile => "Open file: ".into(),
             Prompt::Pipe => "Show output of: ".into(),
             Prompt::Filter => "Filter through: ".into(),
             Prompt::Command => "Command: ".into(),
@@ -242,14 +235,6 @@ impl Editor {
             Prompt::Replace => self.open_prompt(Prompt::ReplaceWith(text), ""),
             Prompt::ReplaceWith(needle) => self.start_query(needle, text),
             Prompt::Query { count, .. } => self.say(format!("Replaced {count}")),
-            Prompt::SaveAs => {
-                self.doc.borrow_mut().path = Some(expand(&text));
-                self.save()
-            }
-            Prompt::SaveSelection => self.save_selection(&expand(&text)),
-            Prompt::InsertFile => self.insert_file(&expand(&text)),
-            Prompt::FindFile if text.trim().is_empty() => Action::Redraw,
-            Prompt::FindFile => Action::Open(expand(&text)),
             Prompt::Pipe | Prompt::Filter if text.trim().is_empty() => Action::Redraw,
             Prompt::Pipe => self.pipe(&text),
             Prompt::Filter => self.filter(&text),
@@ -269,7 +254,7 @@ impl Editor {
         }
     }
 
-    fn save_selection(&mut self, path: &Path) -> Action {
+    pub(super) fn save_selection(&mut self, path: &Path) -> Action {
         let Some(r) = self.sel.clone() else {
             return self.say("No selection");
         };
@@ -280,20 +265,11 @@ impl Editor {
         }
     }
 
-    fn insert_file(&mut self, path: &Path) -> Action {
+    pub(super) fn insert_file(&mut self, path: &Path) -> Action {
         match std::fs::read(path) {
             Ok(bytes) => self.insert(&bytes),
             Err(e) => self.say(format!("{}: {e}", path.display())),
         }
-    }
-}
-
-fn expand(text: &str) -> PathBuf {
-    let text = text.trim();
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    match (text.strip_prefix("~/"), home) {
-        (Some(rest), Some(home)) => Path::new(&home).join(rest),
-        _ => PathBuf::from(text),
     }
 }
 

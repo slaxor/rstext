@@ -2,6 +2,7 @@
 //! and menus files can be reused; anything not listed here is unknown and
 //! shows up shaded in menus.
 
+use super::files::Purpose;
 use super::minibuf::Prompt;
 use super::modes::Mode;
 use super::select::{lower, outdent, strip_trailing, swap_case, upper};
@@ -248,20 +249,19 @@ pub(super) const COMMANDS: &[Command] = &[
     }),
     cmd("HELP", "Open the help window", |_, _| Action::Help),
     cmd("SAVE", "Save under a name you can change", |ed, _| {
-        let path = ed.path_text();
-        ed.open_prompt(Prompt::SaveAs, &path)
+        ed.pick(Purpose::SaveAs)
     }),
     cmd("QUICKSAVE", "Save under the current name", |ed, _| {
         ed.save()
     }),
     cmd("SAVESEL", "Save the selection to a file", |ed, _| {
-        ed.open_prompt(Prompt::SaveSelection, "")
+        ed.pick(Purpose::SaveSelection)
     }),
     cmd("INSERTFILE", "Insert a file at the caret", |ed, _| {
-        ed.open_prompt(Prompt::InsertFile, "")
+        ed.pick(Purpose::Insert)
     }),
     cmd("FINDFILE", "Open a file in a new window", |ed, _| {
-        ed.open_prompt(Prompt::FindFile, "")
+        ed.pick(Purpose::Open)
     }),
     cmd(
         "PIPE",

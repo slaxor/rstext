@@ -3,6 +3,7 @@
 //! the command prompt all run Zap commands, see [`commands`].
 
 mod commands;
+mod files;
 mod help;
 mod hex;
 mod macros;
@@ -30,6 +31,7 @@ use crate::undo::Edit;
 use hex::Pane;
 use minibuf::Mini;
 use modes::Mode;
+use wimp::filepicker::FilePicker;
 use wimp::popups::Popups;
 
 const TAB: usize = 8;
@@ -120,6 +122,8 @@ pub struct Editor {
     repeat: Option<usize>,
     replaying: u8,
     popups: Popups,
+    /// The file picker and what its file is for, while it is shown.
+    picker: Option<(FilePicker, files::Purpose)>,
     mini: Option<Mini>,
     message: Option<String>,
     last_search: Option<String>,
@@ -169,6 +173,7 @@ impl Editor {
             repeat: None,
             replaying: 0,
             popups: Popups::default(),
+            picker: None,
             mini: None,
             message: None,
             last_search: None,
@@ -297,9 +302,15 @@ impl Editor {
             self.draw_bar_line(canvas, &help, false);
         }
         self.popups.draw(canvas, &self.config.font);
+        self.draw_picker(canvas);
     }
 
     fn dispatch(&mut self, input: Input) -> Action {
+        if !matches!(input, Input::Resize { .. } | Input::Focus(_))
+            && let Some(action) = self.picker_input(input)
+        {
+            return action;
+        }
         match self.repeat.take() {
             Some(n) if matches!(input, Input::Char(_) | Input::Key(_)) => {
                 (0..n).fold(Action::None, |acc, _| acc.and(self.dispatch_once(input)))
