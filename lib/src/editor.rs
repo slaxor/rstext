@@ -541,7 +541,7 @@ mod tests {
     use super::*;
 
     fn editor(text: &str, caret: usize) -> Editor {
-        let mut ed = Editor::new(text.as_bytes().to_vec(), None, Rc::new(Font::spleen_8x16()));
+        let mut ed = Editor::new(text.as_bytes().to_vec(), None, Rc::new(Font::spleen()));
         ed.caret = caret;
         ed
     }
@@ -684,11 +684,7 @@ mod tests {
 
     #[test]
     fn title_marks_modified() {
-        let mut ed = Editor::new(
-            Vec::new(),
-            Some("/tmp/a".into()),
-            Rc::new(Font::spleen_8x16()),
-        );
+        let mut ed = Editor::new(Vec::new(), Some("/tmp/a".into()), Rc::new(Font::spleen()));
         assert_eq!(ed.title(), "/tmp/a");
         ed.handle(Input::Char('x'));
         assert_eq!(ed.title(), "/tmp/a *");

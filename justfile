@@ -18,4 +18,7 @@ fix:
     cargo fmt --all
 
 run *args:
-    cargo run -p zap-cli -- {{args}}
+    cargo run -p zap-gui -- {{args}}
+
+snapshot out="snapshot.ppm" file="lib/src/gap.rs" scale="1":
+    cargo run -p zap --example snapshot -- {{out}} {{file}} {{scale}}

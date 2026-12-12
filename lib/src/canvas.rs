@@ -1,4 +1,8 @@
 //! Software framebuffer and drawing primitives, pixels are `0x00RRGGBB`.
+//!
+//! Drawing happens in logical pixels; a canvas with scale `n` maps each
+//! logical pixel to `n` x `n` device pixels. [`Canvas::put_device`] reaches
+//! single device pixels for detail finer than a logical pixel, such as text.
 
 /// Axis-aligned rectangle in pixels, `x`/`y` is the top-left corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,39 +49,56 @@ impl Rect {
     }
 }
 
-/// Mutable view onto a row-major pixel buffer; all drawing is clipped.
+/// Mutable view onto a row-major device pixel buffer; all drawing is clipped.
 pub struct Canvas<'a> {
     px: &'a mut [u32],
     w: i32,
     h: i32,
+    scale: i32,
 }
 
 impl<'a> Canvas<'a> {
-    /// Wraps `px`, which must hold exactly `w * h` pixels.
+    /// Wraps `px`, which must hold exactly `w * h` pixels, at scale 1.
     pub fn new(px: &'a mut [u32], w: u32, h: u32) -> Self {
+        Self::scaled(px, w, h, 1)
+    }
+
+    /// Wraps `px` (`w` x `h` device pixels) with `scale` device pixels
+    /// per logical pixel.
+    pub fn scaled(px: &'a mut [u32], w: u32, h: u32, scale: u32) -> Self {
         assert_eq!(px.len(), (w * h) as usize, "canvas buffer size mismatch");
-        Self {
-            px,
-            w: w as i32,
-            h: h as i32,
-        }
+        assert!(scale > 0, "canvas scale must be positive");
+        let (w, h, scale) = (w as i32, h as i32, scale as i32);
+        Self { px, w, h, scale }
     }
 
-    /// The whole canvas as a rectangle.
+    /// Device pixels per logical pixel.
+    pub fn scale(&self) -> i32 {
+        self.scale
+    }
+
+    /// The whole canvas as a rectangle in logical pixels.
     pub fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.w, self.h)
+        Rect::new(0, 0, self.w / self.scale, self.h / self.scale)
     }
 
-    /// Sets one pixel, ignoring points outside the canvas.
+    /// Sets one logical pixel, ignoring points outside the canvas.
     pub fn put(&mut self, x: i32, y: i32, c: u32) {
-        if self.bounds().contains(x, y) {
+        self.fill(Rect::new(x, y, 1, 1), c);
+    }
+
+    /// Sets one device pixel, ignoring points outside the canvas.
+    pub fn put_device(&mut self, x: i32, y: i32, c: u32) {
+        if Rect::new(0, 0, self.w, self.h).contains(x, y) {
             self.px[(y * self.w + x) as usize] = c;
         }
     }
 
-    /// Fills `r` with colour `c`.
+    /// Fills `r` (logical pixels) with colour `c`.
     pub fn fill(&mut self, r: Rect, c: u32) {
-        let r = r.intersect(&self.bounds());
+        let s = self.scale;
+        let device = Rect::new(r.x * s, r.y * s, r.w * s, r.h * s);
+        let r = device.intersect(&Rect::new(0, 0, self.w, self.h));
         for y in r.y..r.bottom() {
             let row = (y * self.w) as usize;
             self.px[row + r.x as usize..row + r.right() as usize].fill(c);
@@ -101,21 +122,6 @@ impl<'a> Canvas<'a> {
     pub fn dashed_hline(&mut self, x: i32, y: i32, len: i32, on: i32, c: u32) {
         for i in (0..len).filter(|i| (i / on) % 2 == 0) {
             self.put(x + i, y, c);
-        }
-    }
-}
-
-/// Nearest-neighbour upscale of `src` (`sw` pixels wide) into `dst` (`dw`
-/// wide) by `scale`; destination pixels beyond the source edge become black.
-pub fn blit_scaled(src: &[u32], sw: usize, dst: &mut [u32], dw: usize, scale: usize) {
-    let rows: Vec<&[u32]> = src.chunks_exact(sw).collect();
-    for (dy, row) in dst.chunks_exact_mut(dw).enumerate() {
-        let Some(src_row) = rows.get(dy / scale) else {
-            row.fill(0);
-            continue;
-        };
-        for (dx, px) in row.iter_mut().enumerate() {
-            *px = src_row.get(dx / scale).copied().unwrap_or(0);
         }
     }
 }
@@ -178,18 +184,39 @@ mod tests {
     }
 
     #[test]
-    fn blit_doubles_pixels() {
-        let src = [1, 2, 3, 4];
-        let mut dst = vec![0u32; 16];
-        blit_scaled(&src, 2, &mut dst, 4, 2);
-        assert_eq!(dst, [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4]);
+    fn scaled_drawing_covers_device_pixels() {
+        let cases = [
+            (
+                Rect::new(0, 0, 1, 1),
+                [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ),
+            (
+                Rect::new(1, 1, 5, 5),
+                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1],
+            ),
+        ];
+        for (r, want) in cases {
+            let mut px = vec![0u32; 16];
+            Canvas::scaled(&mut px, 4, 4, 2).fill(r, 1);
+            assert_eq!(px, want, "{r:?}");
+        }
     }
 
     #[test]
-    fn blit_pads_odd_destination() {
-        let src = [1, 2, 3, 4];
-        let mut dst = vec![9u32; 15];
-        blit_scaled(&src, 2, &mut dst, 5, 2);
-        assert_eq!(dst, [1, 1, 2, 2, 0, 1, 1, 2, 2, 0, 3, 3, 4, 4, 0]);
+    fn put_device_hits_single_pixel() {
+        let mut px = vec![0u32; 16];
+        let mut canvas = Canvas::scaled(&mut px, 4, 4, 2);
+        canvas.put_device(3, 0, 1);
+        canvas.put_device(4, 0, 1);
+        assert_eq!(px, [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn logical_bounds() {
+        let mut px = vec![0u32; 35];
+        assert_eq!(
+            Canvas::scaled(&mut px, 7, 5, 2).bounds(),
+            Rect::new(0, 0, 3, 2)
+        );
     }
 }

@@ -1,13 +1,13 @@
 //! Renders a sample window headless and writes it as a PPM image.
 //!
-//! usage: cargo run -p rzap --example snapshot -- out.ppm [file]
+//! usage: cargo run -p zap --example snapshot -- out.ppm [file] [scale]
 
 use std::io::Write;
 use std::rc::Rc;
 
-use rzap::canvas::Canvas;
-use rzap::editor::{Button, Editor, Input};
-use rzap::font::Font;
+use zap::canvas::Canvas;
+use zap::editor::{Button, Editor, Input};
+use zap::font::Font;
 
 const W: u32 = 640;
 const H: u32 = 400;
@@ -16,7 +16,8 @@ fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap_or_else(|| "snapshot.ppm".into());
     let src = args.next().unwrap_or_else(|| "lib/src/gap.rs".into());
-    let mut ed = Editor::open(src.into(), Rc::new(Font::spleen_8x16()))?;
+    let scale: u32 = args.next().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let mut ed = Editor::open(src.into(), Rc::new(Font::spleen()))?;
     for input in [
         Input::Resize {
             w: W as i32,
@@ -32,14 +33,15 @@ fn main() -> std::io::Result<()> {
     ] {
         ed.handle(input);
     }
-    let mut px = vec![0u32; (W * H) as usize];
-    ed.draw(&mut Canvas::new(&mut px, W, H));
-    write_ppm(&out, &px)
+    let (w, h) = (W * scale, H * scale);
+    let mut px = vec![0u32; (w * h) as usize];
+    ed.draw(&mut Canvas::scaled(&mut px, w, h, scale));
+    write_ppm(&out, w, h, &px)
 }
 
-fn write_ppm(path: &str, px: &[u32]) -> std::io::Result<()> {
+fn write_ppm(path: &str, w: u32, h: u32, px: &[u32]) -> std::io::Result<()> {
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    writeln!(f, "P6 {W} {H} 255")?;
+    writeln!(f, "P6 {w} {h} 255")?;
     for p in px {
         f.write_all(&p.to_be_bytes()[1..])?;
     }

@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn hit_skips_separator_gap() {
-        let font = Font::spleen_8x16();
+        let font = Font::spleen();
         let m = Open::new(sample(), 100, 100, Rect::new(0, 0, 1000, 1000), &font);
         let (x, top) = (m.frame.x + 20, m.frame.y + TOOL);
         let cases = [
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn stays_inside_bounds() {
-        let font = Font::spleen_8x16();
+        let font = Font::spleen();
         let bounds = Rect::new(0, 0, 300, 200);
         let cases = [(10, 10), (290, 190), (150, 100)];
         for (px, py) in cases {

@@ -5,13 +5,21 @@ use std::fmt;
 
 use crate::canvas::Canvas;
 
-/// A fixed-pitch bitmap font. Every glyph is normalised to a full
+/// One fixed-pitch bitmap face. Every glyph is normalised to a full
 /// `width` x `height` cell, one `u32` per row, leftmost pixel in bit `width - 1`.
-pub struct Font {
+pub struct Face {
     pub width: i32,
     pub height: i32,
     glyphs: HashMap<char, Vec<u32>>,
     blank: Vec<u32>,
+}
+
+/// A font as layout sees it: a logical cell size plus faces for several
+/// device resolutions. The first face defines the logical cell.
+pub struct Font {
+    pub width: i32,
+    pub height: i32,
+    faces: Vec<Face>,
 }
 
 /// Why a BDF source could not be loaded.
@@ -38,12 +46,68 @@ struct Cell {
 }
 
 impl Font {
-    /// The bundled Spleen 8x16 font (BSD-2-Clause, see `assets/LICENSE.spleen`).
-    pub fn spleen_8x16() -> Self {
-        Self::parse_bdf(include_str!("../assets/spleen-8x16.bdf"))
-            .expect("bundled font is valid BDF")
+    /// Bundled Spleen 8x16 with its 16x32 sibling for scale 2
+    /// (BSD-2-Clause, see `assets/LICENSE.spleen`).
+    pub fn spleen() -> Self {
+        let faces = [
+            include_str!("../assets/spleen-8x16.bdf"),
+            include_str!("../assets/spleen-16x32.bdf"),
+        ];
+        Self::from_faces(
+            faces
+                .map(|src| Face::parse_bdf(src).expect("bundled font is valid BDF"))
+                .into(),
+        )
     }
 
+    /// Combines faces; the first one sets the logical cell size.
+    pub fn from_faces(faces: Vec<Face>) -> Self {
+        let base = faces.first().expect("a font needs at least one face");
+        let (width, height) = (base.width, base.height);
+        Self {
+            width,
+            height,
+            faces,
+        }
+    }
+
+    /// Whether the base face has its own glyph for `c`.
+    pub fn has(&self, c: char) -> bool {
+        self.faces[0].has(c)
+    }
+
+    /// Draws `c` with its cell's top-left at logical (`x`, `y`), using a face
+    /// that matches the canvas scale exactly if it has the glyph, otherwise
+    /// the base face with enlarged pixels. Background stays untouched.
+    pub fn draw_char(&self, canvas: &mut Canvas, x: i32, y: i32, c: char, fg: u32) {
+        let s = canvas.scale();
+        let native = self
+            .faces
+            .iter()
+            .find(|f| f.width == self.width * s && f.height == self.height * s && f.has(c));
+        match native {
+            Some(face) => face.draw(c, |dx, dy| canvas.put_device(x * s + dx, y * s + dy, fg)),
+            None => self.faces[0].draw(c, |dx, dy| canvas.put(x + dx, y + dy, fg)),
+        }
+    }
+
+    /// Draws `s` left to right, returns the width used in logical pixels.
+    pub fn draw_str(&self, canvas: &mut Canvas, x: i32, y: i32, s: &str, fg: u32) -> i32 {
+        let mut cx = x;
+        for c in s.chars() {
+            self.draw_char(canvas, cx, y, c, fg);
+            cx += self.width;
+        }
+        cx - x
+    }
+
+    /// Width of `s` in logical pixels.
+    pub fn str_width(&self, s: &str) -> i32 {
+        s.chars().count() as i32 * self.width
+    }
+}
+
+impl Face {
     /// Parses a fixed-pitch BDF font, at most 32 pixels wide.
     pub fn parse_bdf(src: &str) -> Result<Self, FontError> {
         let mut lines = src.lines().map(str::trim);
@@ -55,9 +119,10 @@ impl Font {
             }
         }
         let blank = vec![0; cell.height as usize];
+        let (width, height) = (cell.width, cell.height);
         Ok(Self {
-            width: cell.width,
-            height: cell.height,
+            width,
+            height,
             glyphs,
             blank,
         })
@@ -71,33 +136,17 @@ impl Font {
             .unwrap_or(&self.blank)
     }
 
-    /// Whether the font has its own glyph for `c`.
+    /// Whether the face has its own glyph for `c`.
     pub fn has(&self, c: char) -> bool {
         self.glyphs.contains_key(&c)
     }
 
-    /// Draws `c` with its cell's top-left at (`x`, `y`); background untouched.
-    pub fn draw_char(&self, canvas: &mut Canvas, x: i32, y: i32, c: char, fg: u32) {
+    fn draw(&self, c: char, mut set: impl FnMut(i32, i32)) {
         for (dy, bits) in self.glyph(c).iter().enumerate() {
             for dx in (0..self.width).filter(|dx| bits >> (self.width - 1 - dx) & 1 == 1) {
-                canvas.put(x + dx, y + dy as i32, fg);
+                set(dx, dy as i32);
             }
         }
-    }
-
-    /// Draws `s` left to right, returns the width used in pixels.
-    pub fn draw_str(&self, canvas: &mut Canvas, x: i32, y: i32, s: &str, fg: u32) -> i32 {
-        let mut cx = x;
-        for c in s.chars() {
-            self.draw_char(canvas, cx, y, c, fg);
-            cx += self.width;
-        }
-        cx - x
-    }
-
-    /// Width of `s` in pixels.
-    pub fn str_width(&self, s: &str) -> i32 {
-        s.chars().count() as i32 * self.width
     }
 }
 
@@ -238,13 +287,13 @@ ENDFONT
 
     #[test]
     fn parses_cell_size() {
-        let font = Font::parse_bdf(TINY).expect("tiny font parses");
+        let font = Face::parse_bdf(TINY).expect("tiny font parses");
         assert_eq!((font.width, font.height), (4, 4));
     }
 
     #[test]
     fn glyphs_are_placed_in_cell() {
-        let font = Font::parse_bdf(TINY).expect("tiny font parses");
+        let font = Face::parse_bdf(TINY).expect("tiny font parses");
         let cases: [(char, [u32; 4]); 3] = [
             ('A', [0b1111, 0b1001, 0b1001, 0b1111]),
             ('.', [0, 0, 0b0010, 0]),
@@ -269,15 +318,57 @@ ENDFONT
             ),
         ];
         for (src, want) in cases {
-            let err = Font::parse_bdf(src).err().expect("source must be rejected");
+            let err = Face::parse_bdf(src).err().expect("source must be rejected");
             assert!(err.0.contains(want), "{src:?}: got {err}");
+        }
+    }
+
+    const TINY_HI: &str = "FONTBOUNDINGBOX 8 8 0 0
+CHARS 1
+STARTCHAR full
+ENCODING 65
+BBX 8 8 0 0
+BITMAP
+FF
+FF
+FF
+FF
+FF
+FF
+FF
+FF
+ENDCHAR
+";
+
+    #[test]
+    fn picks_face_by_scale() {
+        let faces = [TINY, TINY_HI].map(|src| Face::parse_bdf(src).expect("tiny face parses"));
+        let font = Font::from_faces(faces.into());
+        let cases = [
+            (1, 'A', 12, "base face at scale 1"),
+            (2, 'A', 64, "native 8x8 face at scale 2"),
+            (2, '.', 4, "glyph missing in 8x8 face, base doubled"),
+            (3, 'A', 12 * 9, "no 12x12 face, base tripled"),
+        ];
+        for (scale, c, want, why) in cases {
+            let side = 4 * scale;
+            let mut px = vec![0u32; (side * side) as usize];
+            font.draw_char(&mut Canvas::scaled(&mut px, side, side, scale), 0, 0, c, 1);
+            assert_eq!(px.iter().filter(|p| **p == 1).count(), want, "{why}");
         }
     }
 
     #[test]
     fn bundled_font_loads() {
-        let font = Font::spleen_8x16();
+        let font = Font::spleen();
         assert_eq!((font.width, font.height), (8, 16));
         assert!(font.has('Z') && font.has('ä'));
+        assert_eq!(
+            font.faces
+                .iter()
+                .map(|f| (f.width, f.height))
+                .collect::<Vec<_>>(),
+            [(8, 16), (16, 32)]
+        );
     }
 }

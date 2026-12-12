@@ -1,5 +1,5 @@
 [package]
-name = "zap-cli"
+name = "zap-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,4 +9,6 @@ name = "zap"
 path = "src/main.rs"
 
 [dependencies]
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+winit = { version = "0.30.13", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "rwh_06"] }
 zap = { path = "../lib" }
