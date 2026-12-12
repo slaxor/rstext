@@ -263,6 +263,22 @@ pub(super) const COMMANDS: &[Command] = &[
     cmd("FINDFILE", "Open a file in a new window", |ed, _| {
         ed.open_prompt(Prompt::FindFile, "")
     }),
+    cmd(
+        "PIPE",
+        "Show a shell command's output for the selection or file",
+        |ed, call| match call.str() {
+            Some(cmd) => ed.pipe(cmd),
+            None => ed.open_prompt(Prompt::Pipe, ""),
+        },
+    ),
+    cmd(
+        "FILTER",
+        "Replace the selection or file by a shell command's output",
+        |ed, call| match call.str() {
+            Some(cmd) => ed.filter(cmd),
+            None => ed.open_prompt(Prompt::Filter, ""),
+        },
+    ),
     cmd("NEWFILE", "Open a new, empty window", |_, _| {
         Action::NewFile
     }),

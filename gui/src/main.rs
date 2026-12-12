@@ -248,6 +248,10 @@ impl App {
                 self.open(event_loop, Editor::help(config));
                 Ok(())
             }
+            Action::Output { title, text } => {
+                self.open(event_loop, Editor::output(title, text, config));
+                Ok(())
+            }
         };
         if let Err(e) = result
             && let Some(win) = self.wins.get_mut(i)

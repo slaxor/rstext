@@ -9,6 +9,7 @@
 	"Edit"			> .Edit
 	"Display"		> .Display
 	"Misc"			> .Misc
+	"Disassemble"		> .Disassemble
 	-
 	"Learn"			> .Learn
 	"Search"		> .Search
@@ -46,6 +47,8 @@
 	"Swap case"		SWAPCASE
 	"UPPER case"		UPPERCASE
 	"lower case"		LOWERCASE
+	-
+	"Filter..."		FILTER
 
 .Selection.Alter "Alter sel"
 	"Start selection"	SELREGION
@@ -90,6 +93,7 @@
 	"Delete"		> .Misc.Delete
 	"Marks"			> .Misc.Marks
 	"Command..."		COMMAND
+	"Pipe..."		PIPE
 	-
 	"Next window"		NEXTWINDOW
 	"New view"		NEWVIEW
@@ -114,6 +118,15 @@
 	"Toggle mark"		TOGGLEMARK
 	"Last mark"		LASTMARK
 	"Next mark"		NEXTMARK
+
+.Disassemble "Disassemble"
+	"Object file"		PIPE "objdump -d $ZAP_FILE"
+	-
+	"x86-64"		PIPE "objdump -D -b binary -m i386:x86-64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
+	"i386"			PIPE "objdump -D -b binary -m i386 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
+	"AArch64"		PIPE "objdump -D -b binary -m aarch64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
+	"ARM"			PIPE "objdump -D -b binary -m arm --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
+	"RISC-V 64"		PIPE "objdump -D -b binary -m riscv:rv64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
 
 .Search "Search"
 	"Forward"		SEARCHFORWARD

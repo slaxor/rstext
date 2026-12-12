@@ -8,6 +8,7 @@ mod hex;
 mod macros;
 mod minibuf;
 mod modes;
+mod pipe;
 mod popups;
 mod search;
 mod select;
@@ -97,6 +98,12 @@ pub enum Action {
     NewFile,
     /// Open the help window ([`Editor::help`]).
     Help,
+    /// Open a read-only window showing a command's output
+    /// ([`Editor::output`]).
+    Output {
+        title: String,
+        text: Vec<u8>,
+    },
 }
 
 impl Action {
@@ -238,8 +245,14 @@ impl Editor {
 
     /// A read-only window showing help for the current configuration.
     pub fn help(config: Rc<Config>) -> Editor {
-        let mut doc = Document::new(help::text(&config).into_bytes(), None);
-        doc.label = Some("<Help>".into());
+        let text = help::text(&config).into_bytes();
+        Self::output("<Help>".into(), text, config)
+    }
+
+    /// A read-only window titled `title` showing `text`.
+    pub fn output(title: String, text: Vec<u8>, config: Rc<Config>) -> Editor {
+        let mut doc = Document::new(text, None);
+        doc.label = Some(title);
         let mut ed = Self::view(Rc::new(RefCell::new(doc)), config);
         ed.read_only = true;
         ed
