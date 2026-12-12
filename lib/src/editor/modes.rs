@@ -53,7 +53,7 @@ impl Editor {
             Mode::Hex(unit) => Some(HexLayout {
                 unit,
                 big_endian: self.big_endian,
-                len: self.doc.len(),
+                len: self.len(),
             }),
             Mode::Text => None,
         }
@@ -77,7 +77,7 @@ impl Editor {
     }
 
     pub(super) fn row_count(&self) -> usize {
-        self.hex().map_or(self.lines.len(), |h| h.rows())
+        self.hex().map_or(self.line_count(), |h| h.rows())
     }
 
     pub(super) fn row_of(&self, pos: usize) -> usize {
@@ -90,13 +90,13 @@ impl Editor {
     pub(super) fn row_start(&self, pos: usize) -> usize {
         match self.hex() {
             Some(_) => pos - pos % ROW_BYTES,
-            None => self.lines[self.line_of(pos)],
+            None => self.line_start(self.line_of(pos)),
         }
     }
 
     pub(super) fn row_end(&self, pos: usize) -> usize {
         match self.hex() {
-            Some(_) => (self.row_start(pos) + ROW_BYTES - self.step()).min(self.doc.len()),
+            Some(_) => (self.row_start(pos) + ROW_BYTES - self.step()).min(self.len()),
             None => self.line_end(self.line_of(pos)),
         }
     }
@@ -108,7 +108,7 @@ impl Editor {
             (Some(h), Pane::Ascii) => h.ascii_col(rel),
             (None, _) => {
                 let line = self.caret_line();
-                col_of(&self.glyphs(line), self.caret - self.lines[line])
+                col_of(&self.glyphs(line), self.caret - self.line_start(line))
             }
         }
     }
@@ -133,7 +133,7 @@ impl Editor {
             Hit::Unit { index, .. } => index * h.unit,
             Hit::Ascii { byte } => byte,
         };
-        (start + rel).min(self.doc.len())
+        (start + rel).min(self.len())
     }
 
     pub(super) fn goto_address(&mut self, text: &str) -> Action {
@@ -160,7 +160,7 @@ impl Editor {
         } else {
             self.insert(&[b])
         };
-        self.caret = (pos + 1).min(self.doc.len());
+        self.caret = (pos + 1).min(self.len());
         self.scroll_to_caret();
         action
     }
@@ -187,7 +187,7 @@ impl Editor {
         self.caret = start;
         if self.digit == 2 * h.unit {
             self.digit = 0;
-            self.caret = (start + h.unit).min(self.doc.len());
+            self.caret = (start + h.unit).min(self.len());
         }
         self.scroll_to_caret();
         action
@@ -197,8 +197,8 @@ impl Editor {
         if self.read_only {
             return Action::None;
         }
-        let len = self.doc.len();
-        let edit = match self.doc.byte(pos) {
+        let len = self.len();
+        let edit = match self.byte(pos) {
             Some(old) => Edit::Replace {
                 pos,
                 old: vec![old],
@@ -214,7 +214,7 @@ impl Editor {
                 }
             }
         };
-        self.history.record_overtype(edit.clone());
+        self.doc.borrow_mut().history.record_overtype(edit.clone());
         let (caret, digit) = (self.caret, self.digit);
         let action = self.apply(&edit);
         (self.caret, self.digit) = (caret, digit);
@@ -227,9 +227,7 @@ impl Editor {
         for row in self.top..self.top + rows {
             let y = area.y + (row - self.top) as i32 * font.height;
             let start = row * ROW_BYTES;
-            let bytes = self
-                .doc
-                .range(start.min(self.doc.len())..(start + ROW_BYTES).min(self.doc.len()));
+            let bytes = self.bytes(start.min(self.len())..(start + ROW_BYTES).min(self.len()));
             let address = format!("{:0w$X}", start, w = h.address_digits());
             self.draw_run(canvas, y, 0, &address, GREY4);
             for (i, unit) in (0..ROW_BYTES / h.unit).map(|i| (i, i * h.unit)) {
@@ -317,14 +315,12 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Input, run_str, test_editor};
+    use super::super::{Input, run_str, test_bytes, test_editor};
     use super::*;
     use crate::keymap::{Key, Stroke};
 
     fn typed(start: &[u8], mode: &str, caret: usize, keys: &str) -> (Vec<u8>, usize) {
-        let mut ed = test_editor("", 0);
-        ed.doc = crate::gap::GapBuffer::from_bytes(start.to_vec());
-        ed.reindex();
+        let mut ed = test_bytes(start);
         run_str(&mut ed, &format!("MODEN \"{mode}\""));
         ed.caret = caret;
         for c in keys.chars() {
@@ -408,9 +404,7 @@ mod tests {
     #[test]
     fn insert_mode_inserts_units() {
         let (text, _) = {
-            let mut ed = test_editor("", 0);
-            ed.doc = crate::gap::GapBuffer::from_bytes(b"\x11\x22".to_vec());
-            ed.reindex();
+            let mut ed = test_bytes(b"\x11\x22");
             run_str(&mut ed, "MODEN \"Byte\":TOGGLEINSERT:RIGHT");
             ed.handle(Input::Char('f'));
             ed.handle(Input::Char('f'));
@@ -434,9 +428,7 @@ mod tests {
             ("Byte", 0, "GOTO", 31),
         ];
         for (mode, caret, src, want) in cases {
-            let mut ed = test_editor("", 0);
-            ed.doc = crate::gap::GapBuffer::from_bytes(data.clone());
-            ed.reindex();
+            let mut ed = test_bytes(&data);
             run_str(&mut ed, &format!("MODEN \"{mode}\""));
             ed.caret = caret;
             run_str(&mut ed, src);

@@ -35,6 +35,26 @@ impl Call {
     }
 }
 
+/// Command text as it would be written in a keys or menus file.
+impl fmt::Display for Call {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.arg {
+            None => write!(f, "{}", self.name),
+            Some(Arg::Int(n)) => write!(f, "{} {n}", self.name),
+            Some(Arg::Str(s)) => write!(f, "{} \"{s}\"", self.name),
+        }
+    }
+}
+
+/// Command text for a sequence of calls, joined with `:`.
+pub fn render(calls: &[Call]) -> String {
+    calls
+        .iter()
+        .map(Call::to_string)
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
 /// Why a command string could not be parsed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -148,6 +168,14 @@ mod tests {
         ];
         for (src, want) in cases {
             assert_eq!(parse(src), Ok(want), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn renders_back() {
+        let cases = ["SAVE", "LINENOS 2", "DELETE \"PREV\"", "DELLINE:UP"];
+        for src in cases {
+            assert_eq!(render(&parse(src).expect("valid")), src);
         }
     }
 

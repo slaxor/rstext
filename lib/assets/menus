@@ -12,10 +12,15 @@
 	-
 	"Learn"			> .Learn
 	"Search"		> .Search
+	-
+	"Help"			HELP
 
 .File "File"
 	"Save"			QUICKSAVE
 	"Save as..."		SAVE
+	"Open..."		FINDFILE
+	"New file"		NEWFILE
+	"New view"		NEWVIEW
 	"Insert file..."	INSERTFILE
 	"Word count"		WC
 	-
@@ -86,6 +91,8 @@
 	"Marks"			> .Misc.Marks
 	"Command..."		COMMAND
 	-
+	"Next window"		NEXTWINDOW
+	"New view"		NEWVIEW
 	"Toggle size"		TOGGLEWIND
 	"Close window"		CLOSEWINDOW
 

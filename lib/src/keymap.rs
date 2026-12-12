@@ -8,7 +8,7 @@ use crate::command::{self, Call};
 
 /// A key independent of modifiers. Letters and digits only reach the
 /// keymap together with Ctrl; plain typing is inserted directly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Key {
     Left,
     Right,
@@ -30,12 +30,30 @@ pub enum Key {
 }
 
 /// A key with the modifiers held while pressing it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Stroke {
     pub key: Key,
-    pub shift: bool,
     pub ctrl: bool,
+    pub shift: bool,
 }
+
+const LABELS: [(Key, &str); 15] = [
+    (Key::Left, "Left"),
+    (Key::Right, "Right"),
+    (Key::Up, "Up"),
+    (Key::Down, "Down"),
+    (Key::Home, "Home"),
+    (Key::End, "End"),
+    (Key::PageUp, "PgUp"),
+    (Key::PageDown, "PgDn"),
+    (Key::Backspace, "BkSp"),
+    (Key::Delete, "Del"),
+    (Key::Insert, "Ins"),
+    (Key::Return, "Return"),
+    (Key::Tab, "Tab"),
+    (Key::Escape, "Esc"),
+    (Key::Space, "Space"),
+];
 
 const NAMED: [(&str, Key); 15] = [
     ("Left", Key::Left),
@@ -63,6 +81,29 @@ impl Stroke {
             shift: false,
             ctrl: false,
         }
+    }
+
+    /// Short label as RISC OS menus show shortcuts: `^` Ctrl, `↑` Shift,
+    /// e.g. `F3`, `^K`, `↑^F2`.
+    pub fn label(&self) -> String {
+        let key = match self.key {
+            Key::F(n) => format!("F{n}"),
+            Key::Char(c) => c.to_ascii_uppercase().to_string(),
+            named => LABELS
+                .iter()
+                .find(|(k, _)| *k == named)
+                .map_or("?", |(_, l)| *l)
+                .to_string(),
+        };
+        format!(
+            "{}{}{key}",
+            if self.shift { "↑" } else { "" },
+            if self.ctrl { "^" } else { "" }
+        )
+    }
+
+    fn modifiers(&self) -> usize {
+        usize::from(self.shift) + usize::from(self.ctrl)
     }
 
     /// Parses Zap-style names like `F3`, `sLeft`, `cK`, `scF2`.
@@ -94,6 +135,28 @@ fn parse_key(name: &str) -> Option<Key> {
             Some(Key::Char(c.to_ascii_lowercase()))
         }
         _ => None,
+    }
+}
+
+/// Keys-file notation, as accepted by [`Stroke::parse`].
+impl fmt::Display for Stroke {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let prefix = format!(
+            "{}{}",
+            if self.shift { "s" } else { "" },
+            if self.ctrl { "c" } else { "" }
+        );
+        match self.key {
+            Key::F(n) => write!(f, "{prefix}F{n}"),
+            Key::Char(c) => write!(f, "{prefix}{}", c.to_ascii_uppercase()),
+            named => {
+                let name = NAMED
+                    .iter()
+                    .find(|(_, k)| *k == named)
+                    .map_or("?", |(n, _)| *n);
+                write!(f, "{prefix}{name}")
+            }
+        }
     }
 }
 
@@ -140,6 +203,26 @@ impl Keymap {
     /// Commands bound to `stroke`.
     pub fn get(&self, stroke: &Stroke) -> Option<&[Call]> {
         self.bindings.get(stroke).map(Vec::as_slice)
+    }
+
+    /// All bindings, ordered by key.
+    pub fn bindings(&self) -> Vec<(Stroke, &[Call])> {
+        let mut all: Vec<_> = self
+            .bindings
+            .iter()
+            .map(|(s, c)| (*s, c.as_slice()))
+            .collect();
+        all.sort_by_key(|(s, _)| *s);
+        all
+    }
+
+    /// The handiest key running exactly `calls`: fewest modifiers first.
+    pub fn key_for(&self, calls: &[Call]) -> Option<Stroke> {
+        self.bindings
+            .iter()
+            .filter(|(_, c)| c.as_slice() == calls)
+            .map(|(s, _)| *s)
+            .min_by_key(|s| (s.modifiers(), *s))
     }
 }
 
@@ -198,6 +281,44 @@ mod tests {
             let err = Keymap::parse(src).expect_err("must be rejected");
             assert_eq!(err.line, line, "{src:?}");
             assert!(err.msg.contains(msg), "{src:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn display_round_trips_and_labels() {
+        let cases = [
+            (stroke(Key::F(3), false, false), "F3", "F3"),
+            (stroke(Key::Char('k'), false, true), "cK", "^K"),
+            (stroke(Key::F(2), true, true), "scF2", "↑^F2"),
+            (stroke(Key::PageDown, true, false), "sPageDown", "↑PgDn"),
+        ];
+        for (s, token, label) in cases {
+            assert_eq!(
+                (s.to_string(), s.label()),
+                (token.to_string(), label.to_string()),
+                "{s:?}"
+            );
+            assert_eq!(Stroke::parse(token), Some(s), "{token} parses back");
+        }
+    }
+
+    #[test]
+    fn finds_handiest_key() {
+        let km = Keymap::parse("cS SEARCHFORWARD\nF4 SEARCHFORWARD\nsF4 REPLACE\nF3 SAVE:UP\n")
+            .expect("keys parse");
+        let calls = |src: &str| command::parse(src).expect("valid command");
+        let cases = [
+            ("SEARCHFORWARD", Some("F4")),
+            ("REPLACE", Some("↑F4")),
+            ("SAVE:UP", Some("F3")),
+            ("SAVE", None),
+        ];
+        for (src, want) in cases {
+            assert_eq!(
+                km.key_for(&calls(src)).map(|s| s.label()).as_deref(),
+                want,
+                "{src}"
+            );
         }
     }
 

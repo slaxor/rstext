@@ -1,14 +1,16 @@
-//! A Zap text window: document, caret, selection, scrolling, furniture,
-//! menus and the minibuffer. Keys, menu entries and the command prompt all
-//! run Zap commands, see [`commands`].
+//! A Zap window: one view onto a shared [`Document`] with its own caret,
+//! selection, scrolling, mode, menus and minibuffer. Keys, menu entries and
+//! the command prompt all run Zap commands, see [`commands`].
 
 mod commands;
+mod help;
 mod hex;
 mod minibuf;
 mod modes;
 mod popups;
 mod select;
 
+use std::cell::RefCell;
 use std::io;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -17,11 +19,11 @@ use std::rc::Rc;
 use crate::canvas::{Canvas, Rect};
 use crate::clipboard::{Clipboard, Memory};
 use crate::config::Config;
+use crate::document::Document;
 use crate::furniture::{self, Extent, Furniture, Layout, Part};
-use crate::gap::GapBuffer;
 use crate::keymap::{Key, Stroke};
 use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
-use crate::undo::{Edit, History};
+use crate::undo::Edit;
 use commands::Recorded;
 use hex::Pane;
 use minibuf::Mini;
@@ -74,7 +76,7 @@ pub enum Input {
 }
 
 /// What the front end has to do after an input was handled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     None,
     Redraw,
@@ -82,6 +84,16 @@ pub enum Action {
     ToggleSize,
     Move,
     ResizeDrag,
+    /// Open another window onto this window's document ([`Editor::new_view`]).
+    NewView,
+    /// Bring the next window to the front.
+    NextWindow,
+    /// Open a window for this file.
+    Open(PathBuf),
+    /// Open a window on a new, empty document.
+    NewFile,
+    /// Open the help window ([`Editor::help`]).
+    Help,
 }
 
 impl Action {
@@ -107,11 +119,9 @@ struct Glyph {
 /// One Zap window onto one document.
 pub struct Editor {
     config: Rc<Config>,
-    clipboard: Box<dyn Clipboard>,
-    doc: GapBuffer,
-    path: Option<PathBuf>,
-    modified: bool,
-    lines: Vec<usize>,
+    clipboard: Rc<RefCell<dyn Clipboard>>,
+    doc: Rc<RefCell<Document>>,
+    seen: usize,
     caret: usize,
     goal_col: Option<usize>,
     sel: Option<Range<usize>>,
@@ -121,13 +131,11 @@ pub struct Editor {
     left: usize,
     layout: Layout,
     focused: bool,
-    history: History,
     overwrite: bool,
     read_only: bool,
     line_numbers: bool,
     auto_indent: bool,
     tabs_as_spaces: bool,
-    marks: Vec<usize>,
     learning: Option<Vec<Recorded>>,
     learned: Vec<Recorded>,
     popups: Popups,
@@ -143,14 +151,21 @@ pub struct Editor {
 impl Editor {
     /// Creates a window showing `bytes`, saved to `path`.
     pub fn new(bytes: Vec<u8>, path: Option<PathBuf>, config: Rc<Config>) -> Self {
-        let binary = bytes.iter().take(8192).any(|b| *b == 0);
+        Self::view(Rc::new(RefCell::new(Document::new(bytes, path))), config)
+    }
+
+    /// Creates a window onto `doc`, which other windows may show too.
+    /// Binary documents (a NUL in the first 8 KiB) start in Byte mode.
+    pub fn view(doc: Rc<RefCell<Document>>, config: Rc<Config>) -> Self {
+        let (binary, seen) = {
+            let d = doc.borrow();
+            (d.bytes(0..d.len().min(8192)).contains(&0), d.version())
+        };
         let mut ed = Self {
             config,
-            clipboard: Box::new(Memory::default()),
-            doc: GapBuffer::from_bytes(bytes),
-            path,
-            modified: false,
-            lines: Vec::new(),
+            clipboard: Rc::new(RefCell::new(Memory::default())),
+            doc,
+            seen,
             caret: 0,
             goal_col: None,
             sel: None,
@@ -160,13 +175,11 @@ impl Editor {
             left: 0,
             layout: Layout { w: 640, h: 480 },
             focused: true,
-            history: History::default(),
             overwrite: false,
             read_only: false,
             line_numbers: false,
             auto_indent: true,
             tabs_as_spaces: false,
-            marks: Vec::new(),
             learning: None,
             learned: Vec::new(),
             popups: Popups::default(),
@@ -178,7 +191,6 @@ impl Editor {
             pane: Pane::Hex,
             digit: 0,
         };
-        ed.reindex();
         if binary {
             ed.set_mode(Mode::Hex(1));
         }
@@ -187,21 +199,68 @@ impl Editor {
 
     /// Opens `path`; a missing file gives an empty document that saves there.
     pub fn open(path: PathBuf, config: Rc<Config>) -> io::Result<Self> {
-        let bytes = match std::fs::read(&path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-            other => other?,
-        };
-        Ok(Self::new(bytes, Some(path), config))
+        Ok(Self::view(
+            Rc::new(RefCell::new(Document::open(path)?)),
+            config,
+        ))
+    }
+
+    /// Another window onto the same document, in the same mode, sharing
+    /// the clipboard.
+    pub fn new_view(&self) -> Editor {
+        let mut ed = Self::view(Rc::clone(&self.doc), Rc::clone(&self.config));
+        ed.clipboard = Rc::clone(&self.clipboard);
+        ed.set_mode(self.mode);
+        ed.big_endian = self.big_endian;
+        ed.move_to(self.caret);
+        ed
+    }
+
+    /// A read-only window showing help for the current configuration.
+    pub fn help(config: Rc<Config>) -> Editor {
+        let mut doc = Document::new(help::text(&config).into_bytes(), None);
+        doc.label = Some("<Help>".into());
+        let mut ed = Self::view(Rc::new(RefCell::new(doc)), config);
+        ed.read_only = true;
+        ed
     }
 
     /// Uses `clipboard` instead of the process-private default.
-    pub fn set_clipboard(&mut self, clipboard: Box<dyn Clipboard>) {
+    pub fn set_clipboard(&mut self, clipboard: Rc<RefCell<dyn Clipboard>>) {
         self.clipboard = clipboard;
+    }
+
+    /// Shows `msg` in the minibuffer line, e.g. a failure of the front end.
+    pub fn report(&mut self, msg: impl Into<String>) -> Action {
+        self.say(msg)
+    }
+
+    /// Help text for `config`: mouse, modes, keys and commands.
+    pub fn help_text(config: &Config) -> String {
+        help::text(config)
+    }
+
+    /// Catches up with edits made in other windows onto the same document.
+    pub fn sync(&mut self) {
+        let doc = Rc::clone(&self.doc);
+        let d = doc.borrow();
+        for c in d.changes_since(self.seen) {
+            self.caret = c.map(self.caret);
+            self.anchor = self.anchor.map(|a| c.map(a));
+            self.sel = self
+                .sel
+                .take()
+                .map(|s| c.map(s.start)..c.map(s.end))
+                .filter(|s| !s.is_empty());
+        }
+        self.seen = d.version();
+        drop(d);
+        self.clamp_scroll();
     }
 
     /// Document content.
     pub fn text(&self) -> Vec<u8> {
-        self.doc.to_vec()
+        self.all_bytes()
     }
 
     /// Caret position as a byte offset.
@@ -211,19 +270,12 @@ impl Editor {
 
     /// Window title the way Zap shows it: filename, ` *` when modified.
     pub fn title(&self) -> String {
-        let name = self
-            .path
-            .as_ref()
-            .map_or("<Untitled>".into(), |p| p.display().to_string());
-        if self.modified {
-            format!("{name} *")
-        } else {
-            name
-        }
+        self.doc.borrow().title()
     }
 
     /// Handles one input event.
     pub fn handle(&mut self, input: Input) -> Action {
+        self.sync();
         let had_message =
             matches!(input, Input::Char(_) | Input::Key(_)) && self.message.take().is_some();
         let action = self.dispatch(input);
@@ -246,6 +298,9 @@ impl Editor {
             horizontal,
         };
         furniture::draw(canvas, &self.layout, &self.config.font, &f);
+        if let Some(help) = self.hover_help() {
+            self.draw_bar_line(canvas, &help, false);
+        }
         self.popups.draw(canvas, &self.config.font);
     }
 
@@ -300,7 +355,7 @@ impl Editor {
                 self.record(Recorded::Calls(calls.to_vec()));
                 self.run(calls)
             }
-            None => Action::None,
+            None => self.say(format!("{stroke} is not bound; ^H shows all keys")),
         }
     }
 
@@ -365,14 +420,15 @@ impl Editor {
             (3, false) => self.select_line_at(pos),
             (2, true) => self.select(pos..self.next(pos)),
             (3, true) => self.select(
-                self.row_start(pos)..(self.row_start(pos) + hex::ROW_BYTES).min(self.doc.len()),
+                self.row_start(pos)..(self.row_start(pos) + hex::ROW_BYTES).min(self.len()),
             ),
             _ => Action::None,
         }
     }
 
     fn request_close(&mut self) -> Action {
-        if self.modified {
+        let last_view = Rc::strong_count(&self.doc) == 1;
+        if last_view && self.doc.borrow().modified {
             return self.open_prompt(minibuf::Prompt::ConfirmClose, "");
         }
         Action::Close
@@ -386,7 +442,7 @@ impl Editor {
             pos: self.caret,
             bytes: bytes.to_vec(),
         };
-        self.history.record(edit.clone());
+        self.doc.borrow_mut().history.record(edit.clone());
         self.apply(&edit)
     }
 
@@ -396,41 +452,26 @@ impl Editor {
         }
         let edit = Edit::Delete {
             pos: r.start,
-            bytes: self.doc.range(r).into_owned(),
+            bytes: self.bytes(r),
         };
-        self.history.record(edit.clone());
+        self.doc.borrow_mut().history.record(edit.clone());
         self.apply(&edit)
     }
 
     fn apply(&mut self, edit: &Edit) -> Action {
-        let (pos, removed, inserted) = match edit {
-            Edit::Insert { pos, bytes } => {
-                self.doc.insert(*pos, bytes);
-                (*pos, 0, bytes.len())
-            }
-            Edit::Delete { pos, bytes } => {
-                self.doc.delete(*pos..pos + bytes.len());
-                (*pos, bytes.len(), 0)
-            }
-            Edit::Replace { pos, old, new } => {
-                self.doc.delete(*pos..pos + old.len());
-                self.doc.insert(*pos, new);
-                (*pos, old.len(), new.len())
-            }
-        };
-        self.caret = pos + inserted;
-        self.shift_marks(pos, removed, inserted);
+        self.sync();
+        let change = self.doc.borrow_mut().apply(edit);
+        self.seen += 1;
+        self.caret = change.pos + change.inserted;
         self.sel = None;
         self.anchor = None;
-        self.modified = true;
         self.goal_col = None;
-        self.reindex();
         self.scroll_to_caret();
         Action::Redraw
     }
 
     fn move_to(&mut self, pos: usize) -> Action {
-        let pos = pos.min(self.doc.len());
+        let pos = pos.min(self.len());
         self.caret = pos - pos % self.step();
         self.digit = 0;
         self.goal_col = None;
@@ -449,11 +490,11 @@ impl Editor {
         let line = self.caret_line();
         let goal = self
             .goal_col
-            .unwrap_or_else(|| col_of(&self.glyphs(line), self.caret - self.lines[line]));
+            .unwrap_or_else(|| col_of(&self.glyphs(line), self.caret - self.line_start(line)));
         self.goal_col = Some(goal);
-        let target = line.saturating_add_signed(delta).min(self.lines.len() - 1);
-        self.caret =
-            self.lines[target] + byte_at_col(&self.glyphs(target), goal, self.line_len(target));
+        let target = line.saturating_add_signed(delta).min(self.line_count() - 1);
+        self.caret = self.line_start(target)
+            + byte_at_col(&self.glyphs(target), goal, self.line_len(target));
         self.extend_region();
         self.scroll_to_caret();
         Action::Redraw
@@ -496,20 +537,32 @@ impl Editor {
         (vertical, horizontal)
     }
 
-    fn reindex(&mut self) {
-        self.lines = std::iter::once(0)
-            .chain(
-                self.doc
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| *b == b'\n')
-                    .map(|(i, _)| i + 1),
-            )
-            .collect();
+    fn len(&self) -> usize {
+        self.doc.borrow().len()
+    }
+
+    fn byte(&self, pos: usize) -> Option<u8> {
+        self.doc.borrow().byte(pos)
+    }
+
+    fn bytes(&self, r: Range<usize>) -> Vec<u8> {
+        self.doc.borrow().bytes(r)
+    }
+
+    fn all_bytes(&self) -> Vec<u8> {
+        self.doc.borrow().all()
+    }
+
+    fn line_count(&self) -> usize {
+        self.doc.borrow().line_count()
+    }
+
+    fn line_start(&self, line: usize) -> usize {
+        self.doc.borrow().line_start(line)
     }
 
     fn line_of(&self, pos: usize) -> usize {
-        self.lines.partition_point(|&s| s <= pos) - 1
+        self.doc.borrow().line_of(pos)
     }
 
     fn caret_line(&self) -> usize {
@@ -517,17 +570,15 @@ impl Editor {
     }
 
     fn line_end(&self, line: usize) -> usize {
-        self.lines
-            .get(line + 1)
-            .map_or(self.doc.len(), |next| next - 1)
+        self.doc.borrow().line_end(line)
     }
 
     fn line_len(&self, line: usize) -> usize {
-        self.line_end(line) - self.lines[line]
+        self.line_end(line) - self.line_start(line)
     }
 
     fn glyphs(&self, line: usize) -> Vec<Glyph> {
-        layout_line(&self.doc.range(self.lines[line]..self.line_end(line)))
+        layout_line(&self.bytes(self.line_start(line)..self.line_end(line)))
     }
 
     fn prev(&self, pos: usize) -> usize {
@@ -539,18 +590,18 @@ impl Editor {
 
     fn next(&self, pos: usize) -> usize {
         match self.hex() {
-            Some(_) => (pos + self.step()).min(self.doc.len()),
+            Some(_) => (pos + self.step()).min(self.len()),
             None => self.text_next(pos),
         }
     }
 
     fn text_prev(&self, pos: usize) -> usize {
         let line = self.line_of(pos);
-        let rel = pos - self.lines[line];
+        let rel = pos - self.line_start(line);
         if rel == 0 {
             return pos.saturating_sub(1);
         }
-        self.lines[line]
+        self.line_start(line)
             + self
                 .glyphs(line)
                 .iter()
@@ -561,11 +612,11 @@ impl Editor {
 
     fn text_next(&self, pos: usize) -> usize {
         let line = self.line_of(pos);
-        let (rel, len) = (pos - self.lines[line], self.line_len(line));
+        let (rel, len) = (pos - self.line_start(line), self.line_len(line));
         if rel >= len {
-            return (pos + 1).min(self.doc.len());
+            return (pos + 1).min(self.len());
         }
-        self.lines[line]
+        self.line_start(line)
             + self
                 .glyphs(line)
                 .iter()
@@ -591,7 +642,7 @@ impl Editor {
         if !self.line_numbers || self.hex().is_some() {
             return 0;
         }
-        let digits = self.lines.len().to_string().len().max(3) as i32;
+        let digits = self.line_count().to_string().len().max(3) as i32;
         (digits + 1) * self.config.font.width
     }
 
@@ -611,7 +662,7 @@ impl Editor {
         if let Some(h) = self.hex() {
             return h.width();
         }
-        (self.top..(self.top + self.rows()).min(self.lines.len()))
+        (self.top..(self.top + self.rows()).min(self.line_count()))
             .map(|l| self.glyphs(l).last().map_or(0, |g| g.col + g.width))
             .max()
             .unwrap_or(0)
@@ -634,9 +685,9 @@ impl Editor {
         if let Some(h) = self.hex() {
             return self.hex_pos_at(h, self.top + row, self.col_at(x));
         }
-        let line = (self.top + row).min(self.lines.len() - 1);
+        let line = (self.top + row).min(self.line_count() - 1);
         let col = ((x - self.text_x() + font.width / 2) / font.width).max(0) as usize + self.left;
-        self.lines[line] + byte_at_col(&self.glyphs(line), col, self.line_len(line))
+        self.line_start(line) + byte_at_col(&self.glyphs(line), col, self.line_len(line))
     }
 
     fn draw_text(&self, canvas: &mut Canvas) {
@@ -645,7 +696,7 @@ impl Editor {
             return self.draw_hex(canvas, h);
         }
         let caret_line = self.caret_line();
-        for row in 0..self.rows().min(self.lines.len() - self.top) {
+        for row in 0..self.rows().min(self.line_count() - self.top) {
             let line = self.top + row;
             let y = self.text_rect().y + row as i32 * self.config.font.height;
             self.draw_line_furniture(canvas, line, y);
@@ -655,7 +706,7 @@ impl Editor {
                 self.draw_cell(canvas, y, g.col, g.ch, BLACK);
             }
             if line == caret_line {
-                let rel = self.caret - self.lines[line];
+                let rel = self.caret - self.line_start(line);
                 let ch = glyphs.iter().find(|g| g.byte == rel).map_or(' ', |g| g.ch);
                 self.draw_caret(canvas, y, col_of(&glyphs, rel), ch);
             }
@@ -664,7 +715,13 @@ impl Editor {
 
     fn draw_line_furniture(&self, canvas: &mut Canvas, line: usize, y: i32) {
         let (font, area) = (&self.config.font, self.text_rect());
-        if self.marks.iter().any(|m| self.line_of(*m) == line) {
+        if self
+            .doc
+            .borrow()
+            .marks
+            .iter()
+            .any(|m| self.line_of(*m) == line)
+        {
             canvas.fill(Rect::new(area.x, y, MARGIN - 1, font.height), DARK_BLUE);
         }
         if self.line_numbers {
@@ -676,14 +733,14 @@ impl Editor {
 
     fn draw_selection(&self, canvas: &mut Canvas, line: usize, glyphs: &[Glyph], y: i32) {
         let Some(sel) = &self.sel else { return };
-        let start = self.lines[line];
+        let start = self.line_start(line);
         let selected = glyphs
             .iter()
             .filter(|g| sel.contains(&(start + g.byte)))
             .map(|g| (g.col, g.width));
         let end = self.line_end(line);
         let newline =
-            (sel.contains(&end) && end < self.doc.len()).then(|| (col_of(glyphs, end - start), 1));
+            (sel.contains(&end) && end < self.len()).then(|| (col_of(glyphs, end - start), 1));
         for (col, width) in selected.chain(newline) {
             if let Some(x) = self.cell_x(col) {
                 let font = &self.config.font;
@@ -766,6 +823,11 @@ fn test_editor(text: &str, caret: usize) -> Editor {
     let mut ed = Editor::new(text.as_bytes().to_vec(), None, Rc::new(Config::builtin()));
     ed.caret = caret;
     ed
+}
+
+#[cfg(test)]
+fn test_bytes(bytes: &[u8]) -> Editor {
+    Editor::new(bytes.to_vec(), None, Rc::new(Config::builtin()))
 }
 
 #[cfg(test)]
@@ -958,6 +1020,62 @@ mod tests {
     }
 
     #[test]
+    fn unbound_keys_say_so_in_keys_file_notation() {
+        let mut ed = test_editor("", 0);
+        ed.handle(Input::Key(Stroke {
+            key: Key::F(12),
+            shift: true,
+            ctrl: true,
+        }));
+        assert_eq!(
+            ed.message.as_deref(),
+            Some("scF12 is not bound; ^H shows all keys")
+        );
+    }
+
+    #[test]
+    fn views_follow_each_others_edits() {
+        let mut a = test_editor("hello world", 6);
+        let mut b = a.new_view();
+        b.handle(Input::Key(Stroke::plain(Key::End)));
+        assert_eq!(b.caret(), 11);
+        for c in "big ".chars() {
+            a.handle(Input::Char(c));
+        }
+        b.sync();
+        assert_eq!(
+            (b.text(), b.caret()),
+            (b"hello big world".to_vec(), 15),
+            "B's caret moved along"
+        );
+        run_str(&mut b, "FASTUNDO");
+        a.sync();
+        assert_eq!(
+            (a.text(), a.caret()),
+            (b"hello world".to_vec(), 6),
+            "undo is shared"
+        );
+    }
+
+    #[test]
+    fn only_the_last_view_asks_before_closing() {
+        let mut a = test_editor("", 0);
+        a.handle(Input::Char('x'));
+        let mut b = a.new_view();
+        assert_eq!(
+            b.handle(Input::CloseRequest),
+            Action::Close,
+            "another view remains"
+        );
+        drop(b);
+        assert_eq!(
+            a.handle(Input::CloseRequest),
+            Action::Redraw,
+            "last view asks"
+        );
+    }
+
+    #[test]
     fn actions_combine_by_significance() {
         let cases = [
             (Action::None, Action::Redraw, Action::Redraw),
@@ -966,7 +1084,7 @@ mod tests {
             (Action::Close, Action::Redraw, Action::Close),
         ];
         for (a, b, want) in cases {
-            assert_eq!(a.and(b), want, "{a:?} and {b:?}");
+            assert_eq!(a.clone().and(b.clone()), want, "{a:?} and {b:?}");
         }
     }
 }

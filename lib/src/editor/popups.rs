@@ -207,7 +207,35 @@ impl Editor {
             separator_after: e.separator_after,
             ticked: matches!(&calls, Some(Ok(calls)) if self.ticked(calls)),
             shaded,
+            shortcut: match &calls {
+                Some(Ok(calls)) => self.config.keys.key_for(calls).map(|s| s.label()),
+                _ => None,
+            },
         }
+    }
+
+    /// What the highlighted entry of the innermost menu does, shown in the
+    /// bottom line like RISC OS interactive help.
+    pub(super) fn hover_help(&self) -> Option<String> {
+        let level = self
+            .popups
+            .levels
+            .iter()
+            .rposition(|l| l.open.highlight.is_some())?;
+        let item = self.popups.levels[level].open.highlight?;
+        let entry = self.entry(&self.config, level, item)?;
+        let help = match (entry.command.as_deref().map(command::parse), &entry.submenu) {
+            (Some(Ok(calls)), _) => {
+                let first = calls.first().and_then(|c| super::commands::find(&c.name));
+                first.map_or_else(
+                    || "Not available in this version".to_string(),
+                    |c| c.help.to_string(),
+                )
+            }
+            (_, Some(Submenu::Menu(name))) => format!("Move right to open the {name} menu"),
+            _ => "Not available in this version".to_string(),
+        };
+        Some(help)
     }
 
     fn bounds(&self) -> Rect {
@@ -342,6 +370,28 @@ mod tests {
                 ("Undo", false),
                 ("Lost", true)
             ]
+        );
+    }
+
+    #[test]
+    fn entries_show_shortcuts_and_hover_help() {
+        let mut ed = test_editor("", 0);
+        press(&mut ed, (200, 150), Button::Menu);
+        hover_arrow(&mut ed, 0, "File...");
+        let shortcut = |ed: &Editor, label: &str| {
+            let items = &ed.popups.levels[1].open.menu.items;
+            items
+                .iter()
+                .find(|i| i.label == label)
+                .and_then(|i| i.shortcut.clone())
+        };
+        assert_eq!(shortcut(&ed, "Save as..."), Some("F3".into()));
+        assert_eq!(shortcut(&ed, "Save"), Some("^F3".into()));
+        let at = centre(&ed, 1, "Goto...");
+        hover(&mut ed, at);
+        assert_eq!(
+            ed.hover_help().as_deref(),
+            Some("Go to a line (hex modes: an address like &1F00)")
         );
     }
 

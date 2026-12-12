@@ -19,6 +19,8 @@ pub struct Item {
     pub separator_after: bool,
     pub ticked: bool,
     pub shaded: bool,
+    /// Key that runs the same command, shown right-aligned.
+    pub shortcut: Option<String>,
 }
 
 impl Item {
@@ -30,6 +32,7 @@ impl Item {
             separator_after: false,
             ticked: false,
             shaded: false,
+            shortcut: None,
         }
     }
 
@@ -130,6 +133,10 @@ impl Open {
             &item.label,
             fg,
         );
+        if let Some(key) = &item.shortcut {
+            let x = r.right() - ARROW_W - font.str_width(key);
+            font.draw_str(canvas, x, r.y + (r.h - font.height) / 2, key, fg);
+        }
         if item.ticked {
             draw_tick(canvas, Rect::new(r.x, r.y, PAD - 1, r.h), fg);
         }
@@ -156,13 +163,18 @@ fn sep(item: &Item) -> i32 {
 
 fn menu_width(menu: &Menu, font: &Font) -> i32 {
     let title = font.str_width(&menu.title) + 2 * PAD;
-    let widest = menu
-        .items
-        .iter()
-        .map(|i| font.str_width(&i.label))
-        .max()
-        .unwrap_or(0);
-    title.max(widest + PAD + ARROW_W + 4) + 2
+    let widest = |text: fn(&Item) -> Option<&str>| {
+        menu.items
+            .iter()
+            .filter_map(text)
+            .map(|t| font.str_width(t))
+            .max()
+            .unwrap_or(0)
+    };
+    let labels = widest(|i| Some(&i.label));
+    let keys = widest(|i| i.shortcut.as_deref());
+    let gap = if keys > 0 { 2 * font.width } else { 0 };
+    title.max(labels + gap + keys + PAD + ARROW_W + 4) + 2
 }
 
 fn item_rects(menu: &Menu, x: i32, mut y: i32, w: i32, h: i32) -> Vec<Rect> {

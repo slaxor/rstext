@@ -10,120 +10,321 @@ use crate::command::Call;
 
 type Handler = fn(&mut Editor, &Call) -> Action;
 
-const COMMANDS: &[(&str, Handler)] = &[
-    ("LEFT", |ed, _| ed.move_to(ed.prev(ed.caret))),
-    ("RIGHT", |ed, _| ed.move_to(ed.next(ed.caret))),
-    ("UP", |ed, _| ed.move_lines(-1)),
-    ("DOWN", |ed, _| ed.move_lines(1)),
-    ("SLEFT", |ed, _| ed.move_to(ed.word_left(ed.caret))),
-    ("SRIGHT", |ed, _| ed.move_to(ed.word_right(ed.caret))),
-    ("SUP", |ed, _| ed.move_lines(-(ed.rows() as isize))),
-    ("SDOWN", |ed, _| ed.move_lines(ed.rows() as isize)),
-    ("CLEFT", |ed, _| ed.move_to(ed.row_start(ed.caret))),
-    ("CRIGHT", |ed, _| ed.move_to(ed.row_end(ed.caret))),
-    ("CUP", |ed, _| ed.move_to(0)),
-    ("CDOWN", |ed, _| ed.move_to(ed.doc.len())),
-    ("RETURN", return_key),
-    ("TAB", tab_key),
-    ("CHAR", char_code),
-    ("DELETE", |ed, call| delete(ed, call.str())),
-    ("DELETENEXT", |ed, _| delete(ed, Some("NEXT"))),
-    ("DELLINE", |ed, _| delete(ed, Some("LINE"))),
-    ("DELTOSTART", |ed, _| delete(ed, Some("LINESTART"))),
-    ("DELTOEND", |ed, _| delete(ed, Some("LINEEND"))),
-    ("JOINLINE", join_line),
-    ("SPLITLINE", split_line),
-    ("FASTUNDO", |ed, _| ed.undo()),
-    ("FULLUNDO", |ed, _| ed.undo()),
-    ("REDO", |ed, _| ed.redo()),
-    ("SELREGION", |ed, _| ed.start_region()),
-    ("SELECTBUFFER", |ed, _| ed.select(0..ed.doc.len())),
-    ("SELECTWORD", |ed, _| ed.select_word_at(ed.caret)),
-    ("SELECTLINE", |ed, _| ed.select_line_at(ed.caret)),
-    ("CLEARSEL", |ed, _| ed.clear_selection()),
-    ("KEEPREGION", |ed, _| ed.copy_to_clipboard()),
-    ("CUT", |ed, _| ed.cut()),
-    ("PASTE", |ed, _| ed.paste()),
-    ("COPYSEL", |ed, _| ed.copy_selection_to_caret()),
-    ("MOVESEL", |ed, _| ed.move_selection_to_caret()),
-    ("UPPERCASE", |ed, _| ed.transform_selection(upper)),
-    ("LOWERCASE", |ed, _| ed.transform_selection(lower)),
-    ("SWAPCASE", |ed, _| ed.transform_selection(swap_case)),
-    ("INDENT", |ed, _| {
-        let unit = ed.indent_unit();
-        ed.transform_lines(false, |l| {
-            if l.is_empty() {
-                Vec::new()
+/// A command: its Zap name, a one-line description for the help window
+/// and menu hover help, and what it does.
+pub(super) struct Command {
+    pub(super) name: &'static str,
+    pub(super) help: &'static str,
+    run: Handler,
+}
+
+const fn cmd(name: &'static str, help: &'static str, run: Handler) -> Command {
+    Command { name, help, run }
+}
+
+pub(super) const COMMANDS: &[Command] = &[
+    cmd(
+        "LEFT",
+        "Move left one character (hex: one unit)",
+        |ed, _| ed.move_to(ed.prev(ed.caret)),
+    ),
+    cmd(
+        "RIGHT",
+        "Move right one character (hex: one unit)",
+        |ed, _| ed.move_to(ed.next(ed.caret)),
+    ),
+    cmd("UP", "Move up one line", |ed, _| ed.move_lines(-1)),
+    cmd("DOWN", "Move down one line", |ed, _| ed.move_lines(1)),
+    cmd("SLEFT", "Move to the previous word start", |ed, _| {
+        ed.move_to(ed.word_left(ed.caret))
+    }),
+    cmd("SRIGHT", "Move to the next word start", |ed, _| {
+        ed.move_to(ed.word_right(ed.caret))
+    }),
+    cmd("SUP", "Move up one page", |ed, _| {
+        ed.move_lines(-(ed.rows() as isize))
+    }),
+    cmd("SDOWN", "Move down one page", |ed, _| {
+        ed.move_lines(ed.rows() as isize)
+    }),
+    cmd("CLEFT", "Move to the start of the line", |ed, _| {
+        ed.move_to(ed.row_start(ed.caret))
+    }),
+    cmd("CRIGHT", "Move to the end of the line", |ed, _| {
+        ed.move_to(ed.row_end(ed.caret))
+    }),
+    cmd("CUP", "Move to the start of the file", |ed, _| {
+        ed.move_to(0)
+    }),
+    cmd("CDOWN", "Move to the end of the file", |ed, _| {
+        ed.move_to(ed.len())
+    }),
+    cmd(
+        "RETURN",
+        "Insert a line break, auto-indented if enabled",
+        return_key,
+    ),
+    cmd(
+        "TAB",
+        "Insert a tab (hex modes: switch between hex and ASCII)",
+        tab_key,
+    ),
+    cmd(
+        "CHAR",
+        "Insert the character with code n: CHAR 65",
+        char_code,
+    ),
+    cmd(
+        "DELETE",
+        "Delete PREV, NEXT, WORD, LINE, LINESTART, LINEEND, FILESTART, FILEEND or FILE",
+        |ed, call| delete(ed, call.str()),
+    ),
+    cmd(
+        "DELETENEXT",
+        "Delete the character after the caret",
+        |ed, _| delete(ed, Some("NEXT")),
+    ),
+    cmd("DELLINE", "Delete the current line", |ed, _| {
+        delete(ed, Some("LINE"))
+    }),
+    cmd("DELTOSTART", "Delete to the start of the line", |ed, _| {
+        delete(ed, Some("LINESTART"))
+    }),
+    cmd("DELTOEND", "Delete to the end of the line", |ed, _| {
+        delete(ed, Some("LINEEND"))
+    }),
+    cmd("JOINLINE", "Join the next line onto this one", join_line),
+    cmd(
+        "SPLITLINE",
+        "Break the line at the caret, caret stays",
+        split_line,
+    ),
+    cmd("FASTUNDO", "Undo the last change", |ed, _| ed.undo()),
+    cmd("FULLUNDO", "Undo the last change", |ed, _| ed.undo()),
+    cmd("REDO", "Redo the last undone change", |ed, _| ed.redo()),
+    cmd(
+        "SELREGION",
+        "Start a selection that follows the caret",
+        |ed, _| ed.start_region(),
+    ),
+    cmd("SELECTBUFFER", "Select the whole file", |ed, _| {
+        ed.select(0..ed.len())
+    }),
+    cmd("SELECTWORD", "Select the word at the caret", |ed, _| {
+        ed.select_word_at(ed.caret)
+    }),
+    cmd("SELECTLINE", "Select the line at the caret", |ed, _| {
+        ed.select_line_at(ed.caret)
+    }),
+    cmd("CLEARSEL", "Clear the selection", |ed, _| {
+        ed.clear_selection()
+    }),
+    cmd(
+        "KEEPREGION",
+        "Copy the selection to the clipboard",
+        |ed, _| ed.copy_to_clipboard(),
+    ),
+    cmd("CUT", "Cut the selection to the clipboard", |ed, _| {
+        ed.cut()
+    }),
+    cmd("PASTE", "Paste the clipboard at the caret", |ed, _| {
+        ed.paste()
+    }),
+    cmd(
+        "COPYSEL",
+        "Copy the selection to the caret (RISC OS block copy)",
+        |ed, _| ed.copy_selection_to_caret(),
+    ),
+    cmd(
+        "MOVESEL",
+        "Move the selection to the caret (RISC OS block move)",
+        |ed, _| ed.move_selection_to_caret(),
+    ),
+    cmd(
+        "UPPERCASE",
+        "Convert the selection to upper case",
+        |ed, _| ed.transform_selection(upper),
+    ),
+    cmd(
+        "LOWERCASE",
+        "Convert the selection to lower case",
+        |ed, _| ed.transform_selection(lower),
+    ),
+    cmd("SWAPCASE", "Swap the case of the selection", |ed, _| {
+        ed.transform_selection(swap_case)
+    }),
+    cmd(
+        "INDENT",
+        "Indent the selected lines (or this line)",
+        |ed, _| {
+            let unit = ed.indent_unit();
+            ed.transform_lines(false, |l| {
+                if l.is_empty() {
+                    Vec::new()
+                } else {
+                    [unit.as_slice(), l].concat()
+                }
+            })
+        },
+    ),
+    cmd(
+        "OUTDENT",
+        "Outdent the selected lines (or this line)",
+        |ed, _| ed.transform_lines(false, outdent),
+    ),
+    cmd(
+        "STRIPSPACES",
+        "Strip trailing spaces (selection or whole file)",
+        |ed, _| ed.transform_lines(true, strip_trailing),
+    ),
+    cmd(
+        "SEARCHFORWARD",
+        "Incremental search forwards; again for the next match",
+        |ed, _| ed.start_search(false),
+    ),
+    cmd("SEARCHBUF", "Incremental search forwards", |ed, _| {
+        ed.start_search(false)
+    }),
+    cmd(
+        "SEARCHBACK",
+        "Incremental search backwards; again for the previous match",
+        |ed, _| ed.start_search(true),
+    ),
+    cmd(
+        "NEXTMATCH",
+        "Find the next match of the last search",
+        |ed, _| ed.repeat_search(false),
+    ),
+    cmd(
+        "LASTMATCH",
+        "Find the previous match of the last search",
+        |ed, _| ed.repeat_search(true),
+    ),
+    cmd(
+        "REPLACE",
+        "Replace text from the caret to the end of the file",
+        |ed, _| ed.open_prompt(Prompt::Replace, ""),
+    ),
+    cmd(
+        "GOTO",
+        "Go to a line (hex modes: an address like &1F00)",
+        |ed, _| {
+            let prompt = if ed.hex().is_some() {
+                Prompt::GotoAddress
             } else {
-                [unit.as_slice(), l].concat()
-            }
-        })
-    }),
-    ("OUTDENT", |ed, _| ed.transform_lines(false, outdent)),
-    ("STRIPSPACES", |ed, _| {
-        ed.transform_lines(true, strip_trailing)
-    }),
-    ("SEARCHFORWARD", |ed, _| ed.start_search(false)),
-    ("SEARCHBUF", |ed, _| ed.start_search(false)),
-    ("SEARCHBACK", |ed, _| ed.start_search(true)),
-    ("NEXTMATCH", |ed, _| ed.repeat_search(false)),
-    ("LASTMATCH", |ed, _| ed.repeat_search(true)),
-    ("REPLACE", |ed, _| ed.open_prompt(Prompt::Replace, "")),
-    ("GOTO", |ed, _| {
-        let prompt = if ed.hex().is_some() {
-            Prompt::GotoAddress
-        } else {
-            Prompt::Goto
-        };
-        ed.open_prompt(prompt, "")
-    }),
-    ("MODEN", |ed, call| {
-        match call.str().and_then(Mode::by_name) {
+                Prompt::Goto
+            };
+            ed.open_prompt(prompt, "")
+        },
+    ),
+    cmd(
+        "MODEN",
+        "Switch mode: Text, Byte, HalfWord, Word or DoubleWord",
+        |ed, call| match call.str().and_then(Mode::by_name) {
             Some(mode) => ed.set_mode(mode),
             None => ed.say(format!("No mode {:?}", call.str().unwrap_or_default())),
-        }
+        },
+    ),
+    cmd(
+        "WFORMAT_TOGGLE",
+        "WFORMAT_TOGGLE 17 toggles big endian in hex modes",
+        |ed, call| match call.int() {
+            Some(17) => toggle(&mut ed.big_endian),
+            _ => Action::None,
+        },
+    ),
+    cmd("COMMAND", "Type and run any command", |ed, _| {
+        ed.open_prompt(Prompt::Command, "")
     }),
-    ("WFORMAT_TOGGLE", |ed, call| match call.int() {
-        Some(17) => toggle(&mut ed.big_endian),
-        _ => Action::None,
-    }),
-    ("COMMAND", |ed, _| ed.open_prompt(Prompt::Command, "")),
-    ("SAVE", |ed, _| {
+    cmd("HELP", "Open the help window", |_, _| Action::Help),
+    cmd("SAVE", "Save under a name you can change", |ed, _| {
         let path = ed.path_text();
         ed.open_prompt(Prompt::SaveAs, &path)
     }),
-    ("QUICKSAVE", |ed, _| ed.save()),
-    ("SAVESEL", |ed, _| ed.open_prompt(Prompt::SaveSelection, "")),
-    ("INSERTFILE", |ed, _| ed.open_prompt(Prompt::InsertFile, "")),
-    ("CLOSEWINDOW", |ed, _| ed.request_close()),
-    ("TOGGLEWIND", |_, _| Action::ToggleSize),
-    ("ESCAPE", cancel),
-    ("CANCEL", cancel),
-    ("TOGGLEINSERT", |ed, _| toggle(&mut ed.overwrite)),
-    ("READONLY", |ed, _| toggle(&mut ed.read_only)),
-    ("AUTOINDENT", |ed, _| toggle(&mut ed.auto_indent)),
-    ("TABSASSPACES", |ed, _| toggle(&mut ed.tabs_as_spaces)),
-    ("LINENOS", |ed, call| {
-        ed.line_numbers = call.int().unwrap_or(1) != 0;
-        Action::Redraw
+    cmd("QUICKSAVE", "Save under the current name", |ed, _| {
+        ed.save()
     }),
-    ("TOGGLEMARK", |ed, _| ed.toggle_mark()),
-    ("DROPMARK", |ed, _| ed.toggle_mark()),
-    ("NEXTMARK", |ed, _| ed.jump_mark(true)),
-    ("LASTMARK", |ed, _| ed.jump_mark(false)),
-    ("LEARN", |ed, _| ed.learn()),
-    ("EXECUTE", |ed, _| ed.execute()),
-    ("WC", |ed, _| {
-        let all = ed.doc.to_vec();
+    cmd("SAVESEL", "Save the selection to a file", |ed, _| {
+        ed.open_prompt(Prompt::SaveSelection, "")
+    }),
+    cmd("INSERTFILE", "Insert a file at the caret", |ed, _| {
+        ed.open_prompt(Prompt::InsertFile, "")
+    }),
+    cmd("FINDFILE", "Open a file in a new window", |ed, _| {
+        ed.open_prompt(Prompt::FindFile, "")
+    }),
+    cmd("NEWFILE", "Open a new, empty window", |_, _| {
+        Action::NewFile
+    }),
+    cmd("NEWVIEW", "Open another window onto this file", |_, _| {
+        Action::NewView
+    }),
+    cmd(
+        "NEXTWINDOW",
+        "Bring the next window to the front",
+        |_, _| Action::NextWindow,
+    ),
+    cmd(
+        "CLOSEWINDOW",
+        "Close this window, asking if changes would be lost",
+        |ed, _| ed.request_close(),
+    ),
+    cmd("TOGGLEWIND", "Toggle full screen", |_, _| {
+        Action::ToggleSize
+    }),
+    cmd("ESCAPE", "Close menus and clear the selection", cancel),
+    cmd("CANCEL", "Close menus and clear the selection", cancel),
+    cmd("TOGGLEINSERT", "Toggle overwrite mode", |ed, _| {
+        toggle(&mut ed.overwrite)
+    }),
+    cmd("READONLY", "Toggle read-only", |ed, _| {
+        toggle(&mut ed.read_only)
+    }),
+    cmd("AUTOINDENT", "Toggle auto-indent on Return", |ed, _| {
+        toggle(&mut ed.auto_indent)
+    }),
+    cmd(
+        "TABSASSPACES",
+        "Toggle inserting spaces for tabs",
+        |ed, _| toggle(&mut ed.tabs_as_spaces),
+    ),
+    cmd(
+        "LINENOS",
+        "Line numbers: LINENOS 0 off, LINENOS 1 on",
+        |ed, call| {
+            ed.line_numbers = call.int().unwrap_or(1) != 0;
+            Action::Redraw
+        },
+    ),
+    cmd("TOGGLEMARK", "Set or clear a mark on this line", |ed, _| {
+        ed.toggle_mark()
+    }),
+    cmd("DROPMARK", "Set or clear a mark on this line", |ed, _| {
+        ed.toggle_mark()
+    }),
+    cmd("NEXTMARK", "Go to the next mark", |ed, _| {
+        ed.jump_mark(true)
+    }),
+    cmd("LASTMARK", "Go to the previous mark", |ed, _| {
+        ed.jump_mark(false)
+    }),
+    cmd("LEARN", "Start or stop recording keys", |ed, _| ed.learn()),
+    cmd("EXECUTE", "Replay the recorded keys", |ed, _| ed.execute()),
+    cmd("WC", "Count words, lines and bytes", |ed, _| {
+        let all = ed.all_bytes();
         ed.say(count(&all))
     }),
-    ("WCSEL", |ed, _| match ed.sel.clone() {
-        Some(r) => {
-            let part = ed.doc.range(r).into_owned();
-            ed.say(count(&part))
-        }
-        None => ed.say("No selection"),
-    }),
+    cmd(
+        "WCSEL",
+        "Count words, lines and bytes of the selection",
+        |ed, _| match ed.sel.clone() {
+            Some(r) => {
+                let part = ed.bytes(r);
+                ed.say(count(&part))
+            }
+            None => ed.say("No selection"),
+        },
+    ),
 ];
 
 /// A key press recorded by LEARN.
@@ -133,9 +334,14 @@ pub(super) enum Recorded {
     Char(char),
 }
 
+/// The command called `name`, if the editor implements it.
+pub(super) fn find(name: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| c.name == name)
+}
+
 /// Whether the editor implements the command `name`.
 pub(super) fn known(name: &str) -> bool {
-    COMMANDS.iter().any(|(n, _)| *n == name)
+    find(name).is_some()
 }
 
 pub(super) fn is_word(b: u8) -> bool {
@@ -146,11 +352,7 @@ impl Editor {
     /// Runs calls in order; unknown commands do nothing.
     pub(super) fn run(&mut self, calls: &[Call]) -> Action {
         calls.iter().fold(Action::None, |acc, call| {
-            let handler = COMMANDS
-                .iter()
-                .find(|(n, _)| *n == call.name)
-                .map(|(_, h)| *h);
-            acc.and(handler.map_or(Action::None, |h| h(self, call)))
+            acc.and(find(&call.name).map_or(Action::None, |c| (c.run)(self, call)))
         })
     }
 
@@ -209,14 +411,24 @@ impl Editor {
 
     fn toggle_mark(&mut self) -> Action {
         let line = self.caret_line();
-        match self.marks.iter().position(|m| self.line_of(*m) == line) {
+        let found = self
+            .doc
+            .borrow()
+            .marks
+            .iter()
+            .position(|m| self.line_of(*m) == line);
+        let caret = self.caret;
+        let mut doc = self.doc.borrow_mut();
+        match found {
             Some(i) => {
-                self.marks.remove(i);
+                doc.marks.remove(i);
+                drop(doc);
                 self.say("Mark removed")
             }
             None => {
-                self.marks.push(self.caret);
-                self.marks.sort_unstable();
+                doc.marks.push(caret);
+                doc.marks.sort_unstable();
+                drop(doc);
                 self.say("Mark set")
             }
         }
@@ -224,37 +436,27 @@ impl Editor {
 
     fn jump_mark(&mut self, forward: bool) -> Action {
         let c = self.caret;
-        let target = if forward {
-            self.marks.iter().find(|m| **m > c).or(self.marks.first())
-        } else {
-            self.marks
-                .iter()
-                .rev()
-                .find(|m| **m < c)
-                .or(self.marks.last())
+        let target = {
+            let marks = &self.doc.borrow().marks;
+            let found = if forward {
+                marks.iter().find(|m| **m > c).or(marks.first())
+            } else {
+                marks.iter().rev().find(|m| **m < c).or(marks.last())
+            };
+            found.copied()
         };
-        match target.copied() {
+        match target {
             Some(pos) => self.move_to(pos),
             None => self.say("No marks"),
         }
-    }
-
-    pub(super) fn shift_marks(&mut self, pos: usize, removed: usize, inserted: usize) {
-        for m in &mut self.marks {
-            if *m >= pos + removed {
-                *m = *m - removed + inserted;
-            } else if *m > pos {
-                *m = pos;
-            }
-        }
-        self.marks.dedup();
     }
 
     fn undo(&mut self) -> Action {
         if self.read_only {
             return Action::None;
         }
-        match self.history.undo() {
+        let edit = self.doc.borrow_mut().history.undo();
+        match edit {
             Some(edit) => self.apply(&edit.inverse()),
             None => self.say("Nothing to undo"),
         }
@@ -264,26 +466,27 @@ impl Editor {
         if self.read_only {
             return Action::None;
         }
-        match self.history.redo() {
+        let edit = self.doc.borrow_mut().history.redo();
+        match edit {
             Some(edit) => self.apply(&edit),
             None => self.say("Nothing to redo"),
         }
     }
 
     fn word_right(&self, pos: usize) -> usize {
-        let at = |p: usize| self.doc.byte(p).is_some_and(is_word);
+        let at = |p: usize| self.byte(p).is_some_and(is_word);
         let mut p = pos;
         while at(p) {
             p += 1;
         }
-        while p < self.doc.len() && !at(p) {
+        while p < self.len() && !at(p) {
             p += 1;
         }
         p
     }
 
     fn word_left(&self, pos: usize) -> usize {
-        let before = |p: usize| p > 0 && self.doc.byte(p - 1).is_some_and(is_word);
+        let before = |p: usize| p > 0 && self.byte(p - 1).is_some_and(is_word);
         let mut p = pos;
         while p > 0 && !before(p) {
             p -= 1;
@@ -319,8 +522,8 @@ fn return_key(ed: &mut Editor, _: &Call) -> Action {
         return Action::None;
     }
     let indent: Vec<u8> = if ed.auto_indent {
-        let start = ed.lines[ed.caret_line()];
-        let line = ed.doc.range(start..ed.caret);
+        let start = ed.line_start(ed.caret_line());
+        let line = ed.bytes(start..ed.caret);
         line.iter()
             .take_while(|b| matches!(b, b' ' | b'\t'))
             .copied()
@@ -339,7 +542,7 @@ fn tab_key(ed: &mut Editor, _: &Call) -> Action {
         return ed.insert(b"\t");
     }
     let line = ed.caret_line();
-    let col = super::col_of(&ed.glyphs(line), ed.caret - ed.lines[line]);
+    let col = super::col_of(&ed.glyphs(line), ed.caret - ed.line_start(line));
     ed.insert(&vec![b' '; TAB - col % TAB])
 }
 
@@ -358,11 +561,11 @@ fn delete(ed: &mut Editor, what: Option<&str>) -> Action {
         Some("NEXT") => c..ed.next(c),
         Some("WORD") => c..ed.word_right(c),
         Some("LINE") => ed.whole_line(line),
-        Some("LINESTART") => ed.lines[line]..c,
+        Some("LINESTART") => ed.line_start(line)..c,
         Some("LINEEND") => c..ed.line_end(line),
         Some("FILESTART") => 0..c,
-        Some("FILEEND") => c..ed.doc.len(),
-        Some("FILE") => 0..ed.doc.len(),
+        Some("FILEEND") => c..ed.len(),
+        Some("FILE") => 0..ed.len(),
         Some(_) => return Action::None,
     };
     ed.delete(range)
@@ -370,7 +573,7 @@ fn delete(ed: &mut Editor, what: Option<&str>) -> Action {
 
 fn join_line(ed: &mut Editor, _: &Call) -> Action {
     let line = ed.caret_line();
-    if line + 1 >= ed.lines.len() {
+    if line + 1 >= ed.line_count() {
         return Action::None;
     }
     let end = ed.line_end(line);

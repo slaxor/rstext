@@ -25,6 +25,7 @@ pub(super) enum Prompt {
     SaveAs,
     SaveSelection,
     InsertFile,
+    FindFile,
     Command,
     ConfirmClose,
 }
@@ -49,6 +50,7 @@ impl Prompt {
             Prompt::SaveAs => "Save as: ".into(),
             Prompt::SaveSelection => "Save selection as: ".into(),
             Prompt::InsertFile => "Insert file: ".into(),
+            Prompt::FindFile => "Open file: ".into(),
             Prompt::Command => "Command: ".into(),
             Prompt::ConfirmClose => "File modified, discard changes? (y/n) ".into(),
         }
@@ -123,20 +125,19 @@ impl Editor {
     }
 
     pub(super) fn save(&mut self) -> Action {
-        let Some(path) = self.path.clone() else {
+        if self.doc.borrow().path.is_none() {
             return self.open_prompt(Prompt::SaveAs, "");
-        };
-        match std::fs::write(&path, self.doc.to_vec()) {
-            Ok(()) => {
-                self.modified = false;
-                self.say(format!("Saved {}", path.display()))
-            }
-            Err(e) => self.say(format!("{}: {e}", path.display())),
+        }
+        let saved = self.doc.borrow_mut().save();
+        match saved {
+            Ok(path) => self.say(format!("Saved {}", path.display())),
+            Err(e) => self.say(format!("{}: {e}", self.path_text())),
         }
     }
 
     pub(super) fn path_text(&self) -> String {
-        self.path
+        let doc = self.doc.borrow();
+        doc.path
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_default()
@@ -146,6 +147,16 @@ impl Editor {
         if !self.bar_visible() {
             return;
         }
+        let text = match (&self.mini, &self.message, &self.learning) {
+            (Some(mini), _, _) => format!("{}{}", mini.prompt.label(), mini.text),
+            (None, Some(msg), _) => msg.clone(),
+            (None, None, _) => "Learning: keys are being recorded, LEARN again to stop".into(),
+        };
+        self.draw_bar_line(canvas, &text, self.mini.is_some());
+    }
+
+    /// Draws `text` in the bottom line, with a text caret after it if asked.
+    pub(super) fn draw_bar_line(&self, canvas: &mut Canvas, text: &str, caret: bool) {
         let (font, inner) = (&self.config.font, self.layout.work_inner());
         let bar = Rect::new(
             inner.x,
@@ -156,13 +167,8 @@ impl Editor {
         canvas.fill(bar, GREY1);
         canvas.fill(Rect::new(bar.x, bar.y, bar.w, 1), BLACK);
         let (x, y) = (bar.x + 4, bar.y + 2);
-        let text = match (&self.mini, &self.message, &self.learning) {
-            (Some(mini), _, _) => format!("{}{}", mini.prompt.label(), mini.text),
-            (None, Some(msg), _) => msg.clone(),
-            (None, None, _) => "Learning: keys are being recorded, LEARN again to stop".into(),
-        };
-        let width = font.draw_str(canvas, x, y, &text, BLACK);
-        if self.mini.is_some() {
+        let width = font.draw_str(canvas, x, y, text, BLACK);
+        if caret {
             canvas.fill(Rect::new(x + width, y, font.width / 4, font.height), RED);
         }
     }
@@ -298,11 +304,13 @@ impl Editor {
             Prompt::Replace => self.open_prompt(Prompt::ReplaceWith(text), ""),
             Prompt::ReplaceWith(needle) => self.replace_all(&needle, &text),
             Prompt::SaveAs => {
-                self.path = Some(expand(&text));
+                self.doc.borrow_mut().path = Some(expand(&text));
                 self.save()
             }
             Prompt::SaveSelection => self.save_selection(&expand(&text)),
             Prompt::InsertFile => self.insert_file(&expand(&text)),
+            Prompt::FindFile if text.trim().is_empty() => Action::Redraw,
+            Prompt::FindFile => Action::Open(expand(&text)),
             Prompt::Command => match command::parse(&text) {
                 Ok(calls) => self.run(&calls),
                 Err(e) => self.say(e.to_string()),
@@ -313,19 +321,19 @@ impl Editor {
 
     fn goto_line(&mut self, text: &str) -> Action {
         match text.trim().parse::<usize>() {
-            Ok(n) if n > 0 => self.move_to(self.lines[(n - 1).min(self.lines.len() - 1)]),
+            Ok(n) if n > 0 => self.move_to(self.line_start((n - 1).min(self.line_count() - 1))),
             _ => self.say(format!("{text:?} is not a line number")),
         }
     }
 
     fn replace_all(&mut self, needle: &str, with: &str) -> Action {
-        let tail = self.doc.range(self.caret..self.doc.len()).into_owned();
+        let tail = self.bytes(self.caret..self.len());
         let (new, count) = replace_bytes(&tail, needle.as_bytes(), with.as_bytes());
         if count == 0 {
             return self.say(format!("{needle} not found"));
         }
         let caret = self.caret;
-        let action = self.replace(caret..self.doc.len(), new);
+        let action = self.replace(caret..self.len(), new);
         self.caret = caret;
         action.and(self.say(format!("Replaced {count} occurrences")))
     }
@@ -334,7 +342,7 @@ impl Editor {
         let Some(r) = self.sel.clone() else {
             return self.say("No selection");
         };
-        let bytes = self.doc.range(r).into_owned();
+        let bytes = self.bytes(r);
         match std::fs::write(path, &bytes) {
             Ok(()) => self.say(format!("Saved {} bytes to {}", bytes.len(), path.display())),
             Err(e) => self.say(format!("{}: {e}", path.display())),
@@ -349,7 +357,7 @@ impl Editor {
     }
 
     fn find(&self, needle: &str, from: usize, backwards: bool) -> Option<usize> {
-        let (hay, n) = (self.doc.to_vec(), needle.as_bytes());
+        let (hay, n) = (self.all_bytes(), needle.as_bytes());
         if n.is_empty() || n.len() > hay.len() {
             return None;
         }
@@ -523,7 +531,10 @@ mod tests {
         feed(&mut ed, vec![key(Key::Return)]);
         let written = std::fs::read(&path).expect("file was written");
         std::fs::remove_file(&path).expect("cleanup");
-        assert_eq!((written.as_slice(), ed.modified), (b"hi".as_slice(), false));
+        assert_eq!(
+            (written.as_slice(), ed.doc.borrow().modified),
+            (b"hi".as_slice(), false)
+        );
         assert!(
             ed.message
                 .as_deref()

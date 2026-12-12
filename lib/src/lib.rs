@@ -7,6 +7,7 @@ pub mod canvas;
 pub mod clipboard;
 pub mod command;
 pub mod config;
+pub mod document;
 pub mod editor;
 pub mod font;
 pub mod furniture;

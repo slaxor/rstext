@@ -42,7 +42,7 @@ impl Editor {
     }
 
     pub(super) fn select_word_at(&mut self, pos: usize) -> Action {
-        let at = |p: usize| self.doc.byte(p).is_some_and(is_word);
+        let at = |p: usize| self.byte(p).is_some_and(is_word);
         let (mut start, mut end) = (pos, pos);
         while start > 0 && at(start - 1) {
             start -= 1;
@@ -64,7 +64,7 @@ impl Editor {
     }
 
     pub(super) fn whole_line(&self, line: usize) -> Range<usize> {
-        self.lines[line]..self.lines.get(line + 1).copied().unwrap_or(self.doc.len())
+        self.doc.borrow().whole_line(line)
     }
 
     fn selected(&mut self) -> Option<(Range<usize>, Vec<u8>)> {
@@ -72,7 +72,7 @@ impl Editor {
             self.say("No selection");
             return None;
         };
-        let bytes = self.doc.range(r.clone()).into_owned();
+        let bytes = self.bytes(r.clone());
         Some((r, bytes))
     }
 
@@ -81,6 +81,7 @@ impl Editor {
             return Action::Redraw;
         };
         self.clipboard
+            .borrow_mut()
             .set(String::from_utf8_lossy(&bytes).into_owned());
         self.say(format!("Copied {} bytes", bytes.len()))
     }
@@ -90,12 +91,14 @@ impl Editor {
             return Action::Redraw;
         };
         self.clipboard
+            .borrow_mut()
             .set(String::from_utf8_lossy(&bytes).into_owned());
         self.delete(r)
     }
 
     pub(super) fn paste(&mut self) -> Action {
-        match self.clipboard.get() {
+        let text = self.clipboard.borrow_mut().get();
+        match text {
             Some(text) if !text.is_empty() => self.insert(text.as_bytes()),
             _ => self.say("Clipboard is empty"),
         }
@@ -119,12 +122,12 @@ impl Editor {
         let (span, new) = if c < r.start {
             (
                 c..r.end,
-                [bytes.as_slice(), &self.doc.range(c..r.start)].concat(),
+                [bytes.as_slice(), &self.bytes(c..r.start)].concat(),
             )
         } else {
             (
                 r.start..c,
-                [&*self.doc.range(r.end..c), bytes.as_slice()].concat(),
+                [&*self.bytes(r.end..c), bytes.as_slice()].concat(),
             )
         };
         let landed = if c < r.start {
@@ -141,7 +144,7 @@ impl Editor {
         if self.read_only {
             return Action::None;
         }
-        let old = self.doc.range(r.clone()).into_owned();
+        let old = self.bytes(r.clone());
         if old == new {
             return Action::None;
         }
@@ -150,7 +153,7 @@ impl Editor {
             old,
             new,
         };
-        self.history.record(edit.clone());
+        self.doc.borrow_mut().history.record(edit.clone());
         self.apply(&edit)
     }
 
@@ -177,12 +180,12 @@ impl Editor {
         let span = match (&self.sel, whole_buffer) {
             (Some(s), _) => {
                 let last = self.line_of(s.end.saturating_sub(1).max(s.start));
-                self.lines[self.line_of(s.start)]..self.line_end(last)
+                self.line_start(self.line_of(s.start))..self.line_end(last)
             }
-            (None, true) => 0..self.doc.len(),
-            (None, false) => self.lines[self.caret_line()]..self.line_end(self.caret_line()),
+            (None, true) => 0..self.len(),
+            (None, false) => self.line_start(self.caret_line())..self.line_end(self.caret_line()),
         };
-        let old = self.doc.range(span.clone()).into_owned();
+        let old = self.bytes(span.clone());
         let new: Vec<u8> = old
             .split(|b| *b == b'\n')
             .map(&f)
@@ -367,7 +370,7 @@ mod tests {
         ];
         for (text, caret, sel, src, want, clip) in cases {
             let mut ed = test_editor(text, caret);
-            ed.set_clipboard(Box::new(Memory(clip)));
+            ed.set_clipboard(std::rc::Rc::new(std::cell::RefCell::new(Memory(clip))));
             if let Some(s) = sel {
                 ed.select(s);
             }
