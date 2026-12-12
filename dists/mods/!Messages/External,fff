@@ -1,7 +1,0 @@
-ZapModules:!Messages.ZapMsg Obey ZapModules:!Messages.!Setup
-	Messages			&3400
-	-
-	-
-	-
-	-
-	Messages *ZapModules:!Messages.!Help

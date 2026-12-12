@@ -1,3 +1,0 @@
-| !Setup file for ZapScheme
-
-Set ZapScheme$Path ZapUser:Modules.Scheme.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.

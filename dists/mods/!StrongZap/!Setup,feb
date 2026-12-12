@@ -1,4 +1,0 @@
-| !Setup file for StrongZap
-
-Set ZapStrong$Path ZapUser:Modules.Strong,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.
-Set Zap$TMF_StrongZap ZapStrong:TMF

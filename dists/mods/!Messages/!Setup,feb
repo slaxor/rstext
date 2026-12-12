@@ -1,4 +1,0 @@
-| !Setup file for ZapMessages
-
-Set ZapMessages$Dir <Obey$Dir>
-Set ZapMessages$Path <ZapMessages$Dir>.<Zap$Country>.,<ZapMessages$Dir>.UK.,<ZapMessages$Dir>.

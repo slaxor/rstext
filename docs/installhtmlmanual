@@ -1,4 +1,0 @@
-#!/bin/sh
-for i in *.html; do
-  sed -e 's/\.html//g' <$i >$1/`echo $i | sed -e 's/.html$/,faf/'`
-done

@@ -1,4 +1,0 @@
-| !Setup file for ZapAsm
-
-Set ZapAsm$Path ZapUser:Modules.Asm.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.
-Set Zap$TMF_Asm ZapAsm:TMF
