@@ -196,7 +196,7 @@ fn next_glyph<'a>(
                 return Ok(Some(RawGlyph {
                     code,
                     rows: read_bitmap(lines, cell, bbx)?,
-                }))
+                }));
             }
             _ => {}
         }

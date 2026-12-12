@@ -154,11 +154,7 @@ impl Open {
 }
 
 fn sep(item: &Item) -> i32 {
-    if item.separator_after {
-        SEP_H
-    } else {
-        0
-    }
+    if item.separator_after { SEP_H } else { 0 }
 }
 
 fn menu_width(menu: &Menu, font: &Font) -> i32 {
