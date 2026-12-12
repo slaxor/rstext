@@ -1,15 +1,28 @@
-//! A Zap text window: document, caret, scrolling, furniture and menus.
+//! A Zap text window: document, caret, selection, scrolling, furniture,
+//! menus and the minibuffer. Keys, menu entries and the command prompt all
+//! run Zap commands, see [`commands`].
+
+mod commands;
+mod minibuf;
+mod popups;
+mod select;
 
 use std::io;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::canvas::{Canvas, Rect};
-use crate::font::Font;
+use crate::clipboard::{Clipboard, Memory};
+use crate::config::Config;
 use crate::furniture::{self, Extent, Furniture, Layout, Part};
 use crate::gap::GapBuffer;
-use crate::menu::{Item, Menu, Open};
-use crate::palette::{BLACK, RED, WHITE};
+use crate::keymap::{Key, Stroke};
+use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
+use crate::undo::{Edit, History};
+use commands::Recorded;
+use minibuf::Mini;
+use popups::Popups;
 
 const TAB: usize = 8;
 const MARGIN: i32 = 4;
@@ -23,35 +36,37 @@ pub enum Button {
     Adjust,
 }
 
-/// Non-text keys the editor understands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
-    Left,
-    Right,
-    Up,
-    Down,
-    Home,
-    End,
-    PageUp,
-    PageDown,
-    Backspace,
-    Delete,
-    Return,
-    Tab,
-    Escape,
-    F3,
-}
-
-/// Toolkit-independent input event, coordinates in window pixels.
+/// Toolkit-independent input event, coordinates in logical window pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     Char(char),
-    Key(Key),
-    Press { x: i32, y: i32, button: Button },
-    Motion { x: i32, y: i32 },
+    Key(Stroke),
+    Press {
+        x: i32,
+        y: i32,
+        button: Button,
+    },
+    /// Follows a `Press` when it was the `count`th click in quick succession.
+    Repeat {
+        x: i32,
+        y: i32,
+        count: u8,
+    },
+    Release {
+        button: Button,
+    },
+    Motion {
+        x: i32,
+        y: i32,
+    },
     Wheel(i32),
-    Resize { w: i32, h: i32 },
+    Resize {
+        w: i32,
+        h: i32,
+    },
     Focus(bool),
+    /// The window manager asks to close the window.
+    CloseRequest,
 }
 
 /// What the front end has to do after an input was handled.
@@ -63,7 +78,18 @@ pub enum Action {
     ToggleSize,
     Move,
     ResizeDrag,
-    Save,
+}
+
+impl Action {
+    /// Keeps the more significant of two actions: anything the front end
+    /// must do beats a redraw, which beats nothing.
+    fn and(self, next: Action) -> Action {
+        match (self, next) {
+            (a, Action::None) => a,
+            (Action::None | Action::Redraw, b) => b,
+            (a, _) => a,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,59 +102,85 @@ struct Glyph {
 
 /// One Zap window onto one document.
 pub struct Editor {
-    font: Rc<Font>,
+    config: Rc<Config>,
+    clipboard: Box<dyn Clipboard>,
     doc: GapBuffer,
     path: Option<PathBuf>,
     modified: bool,
     lines: Vec<usize>,
     caret: usize,
     goal_col: Option<usize>,
+    sel: Option<Range<usize>>,
+    anchor: Option<usize>,
+    dragging: bool,
     top: usize,
     left: usize,
     layout: Layout,
     focused: bool,
-    menu: Option<Open>,
+    history: History,
+    overwrite: bool,
+    read_only: bool,
+    line_numbers: bool,
+    auto_indent: bool,
+    tabs_as_spaces: bool,
+    marks: Vec<usize>,
+    learning: Option<Vec<Recorded>>,
+    learned: Vec<Recorded>,
+    popups: Popups,
+    mini: Option<Mini>,
+    message: Option<String>,
+    last_search: Option<String>,
 }
 
 impl Editor {
-    /// Creates a window showing `bytes`, saved to `path` on F3.
-    pub fn new(bytes: Vec<u8>, path: Option<PathBuf>, font: Rc<Font>) -> Self {
+    /// Creates a window showing `bytes`, saved to `path`.
+    pub fn new(bytes: Vec<u8>, path: Option<PathBuf>, config: Rc<Config>) -> Self {
         let mut ed = Self {
-            font,
+            config,
+            clipboard: Box::new(Memory::default()),
             doc: GapBuffer::from_bytes(bytes),
             path,
             modified: false,
             lines: Vec::new(),
             caret: 0,
             goal_col: None,
+            sel: None,
+            anchor: None,
+            dragging: false,
             top: 0,
             left: 0,
             layout: Layout { w: 640, h: 480 },
             focused: true,
-            menu: None,
+            history: History::default(),
+            overwrite: false,
+            read_only: false,
+            line_numbers: false,
+            auto_indent: true,
+            tabs_as_spaces: false,
+            marks: Vec::new(),
+            learning: None,
+            learned: Vec::new(),
+            popups: Popups::default(),
+            mini: None,
+            message: None,
+            last_search: None,
         };
         ed.reindex();
         ed
     }
 
     /// Opens `path`; a missing file gives an empty document that saves there.
-    pub fn open(path: PathBuf, font: Rc<Font>) -> io::Result<Self> {
+    pub fn open(path: PathBuf, config: Rc<Config>) -> io::Result<Self> {
         let bytes = match std::fs::read(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
             other => other?,
         };
-        Ok(Self::new(bytes, Some(path), font))
+        Ok(Self::new(bytes, Some(path), config))
     }
 
-    /// Writes the document to its path.
-    pub fn save(&mut self) -> io::Result<()> {
-        let path = self
-            .path
-            .as_ref()
-            .ok_or_else(|| io::Error::other("no filename"))?;
-        std::fs::write(path, self.doc.to_vec())?;
-        self.modified = false;
-        Ok(())
+    /// Uses `clipboard` instead of the process-private default.
+    pub fn set_clipboard(&mut self, clipboard: Box<dyn Clipboard>) {
+        self.clipboard = clipboard;
     }
 
     /// Document content.
@@ -156,28 +208,20 @@ impl Editor {
 
     /// Handles one input event.
     pub fn handle(&mut self, input: Input) -> Action {
-        match input {
-            Input::Char(c) => self.insert(c.encode_utf8(&mut [0; 4]).as_bytes()),
-            Input::Key(k) => self.key(k),
-            Input::Press { x, y, button } => self.press(x, y, button),
-            Input::Motion { x, y } => self.motion(x, y),
-            Input::Wheel(dy) => self.scroll_by(-dy * WHEEL_LINES),
-            Input::Resize { w, h } => {
-                self.layout = Layout { w, h };
-                self.menu = None;
-                self.clamp_scroll();
-                Action::Redraw
-            }
-            Input::Focus(f) => {
-                self.focused = f;
-                Action::Redraw
-            }
+        let had_message =
+            matches!(input, Input::Char(_) | Input::Key(_)) && self.message.take().is_some();
+        let action = self.dispatch(input);
+        if had_message {
+            Action::Redraw.and(action)
+        } else {
+            action
         }
     }
 
     /// Draws the whole window; the canvas is the window's surface.
     pub fn draw(&self, canvas: &mut Canvas) {
         self.draw_text(canvas);
+        self.draw_bar(canvas);
         let (vertical, horizontal) = self.extents();
         let f = Furniture {
             title: &self.title(),
@@ -185,49 +229,84 @@ impl Editor {
             vertical,
             horizontal,
         };
-        furniture::draw(canvas, &self.layout, &self.font, &f);
-        if let Some(menu) = &self.menu {
-            menu.draw(canvas, &self.font);
+        furniture::draw(canvas, &self.layout, &self.config.font, &f);
+        self.popups.draw(canvas, &self.config.font);
+    }
+
+    fn dispatch(&mut self, input: Input) -> Action {
+        match input {
+            Input::Char(_) if self.popups.is_open() => Action::None,
+            Input::Char(c) if self.mini.is_some() => self.mini_char(c),
+            Input::Char(c) => {
+                self.record(Recorded::Char(c));
+                self.type_char(c)
+            }
+            Input::Key(stroke) => self.key(stroke),
+            Input::Press { x, y, button } => self.press(x, y, button),
+            Input::Repeat { x, y, count } => self.multi_click(x, y, count),
+            Input::Release { .. } => {
+                self.dragging = false;
+                self.anchor = None;
+                Action::None
+            }
+            Input::Motion { x, y } if self.popups.is_open() => self.menu_motion(x, y),
+            Input::Motion { x, y } if self.dragging => self.move_to(self.pos_at(x, y)),
+            Input::Motion { .. } => Action::None,
+            Input::Wheel(dy) => self.scroll_by(-dy * WHEEL_LINES),
+            Input::Resize { w, h } => {
+                self.layout = Layout { w, h };
+                self.popups.close();
+                self.clamp_scroll();
+                Action::Redraw
+            }
+            Input::Focus(f) => {
+                self.focused = f;
+                Action::Redraw
+            }
+            Input::CloseRequest => self.request_close(),
         }
     }
 
-    fn key(&mut self, k: Key) -> Action {
-        if self.menu.is_some() {
-            if k == Key::Escape {
-                self.menu = None;
+    fn key(&mut self, stroke: Stroke) -> Action {
+        if self.popups.is_open() {
+            if stroke.key != Key::Escape {
+                return Action::None;
             }
+            self.popups.close();
             return Action::Redraw;
         }
-        match k {
-            Key::Left => self.move_to(self.prev(self.caret)),
-            Key::Right => self.move_to(self.next(self.caret)),
-            Key::Up => self.move_lines(-1),
-            Key::Down => self.move_lines(1),
-            Key::PageUp => self.move_lines(-(self.rows() as isize)),
-            Key::PageDown => self.move_lines(self.rows() as isize),
-            Key::Home => self.move_to(self.lines[self.caret_line()]),
-            Key::End => self.move_to(self.line_end(self.caret_line())),
-            Key::Backspace => self.delete(self.prev(self.caret)..self.caret),
-            Key::Delete => self.delete(self.caret..self.next(self.caret)),
-            Key::Return => self.insert(b"\n"),
-            Key::Tab => self.insert(b"\t"),
-            Key::Escape => Action::None,
-            Key::F3 => Action::Save,
+        if self.mini.is_some() {
+            return self.mini_key(stroke);
         }
+        let config = Rc::clone(&self.config);
+        match config.keys.get(&stroke) {
+            Some(calls) => {
+                self.record(Recorded::Calls(calls.to_vec()));
+                self.run(calls)
+            }
+            None => Action::None,
+        }
+    }
+
+    fn type_char(&mut self, c: char) -> Action {
+        let bytes = c.encode_utf8(&mut [0; 4]).as_bytes().to_vec();
+        if self.overwrite && self.caret < self.line_end(self.caret_line()) {
+            let replaced = self.delete(self.caret..self.next(self.caret));
+            return replaced.and(self.insert(&bytes));
+        }
+        self.insert(&bytes)
     }
 
     fn press(&mut self, x: i32, y: i32, button: Button) -> Action {
-        if let Some(menu) = self.menu.take() {
-            return self.menu_press(menu, x, y, button);
+        if self.popups.is_open() {
+            return self.menu_press(x, y, button);
         }
         if button == Button::Menu {
-            let bounds = Rect::new(0, 0, self.layout.w, self.layout.h);
-            self.menu = Some(Open::new(window_menu(), x, y, bounds, &self.font));
-            return Action::Redraw;
+            return self.open_window_menu(x, y);
         }
         let reverse = if button == Button::Adjust { -1 } else { 1 };
         match self.layout.hit(x, y) {
-            Some(Part::Close) => Action::Close,
+            Some(Part::Close) => self.request_close(),
             Some(Part::Toggle) => Action::ToggleSize,
             Some(Part::Title) => Action::Move,
             Some(Part::Resize) => Action::ResizeDrag,
@@ -237,50 +316,85 @@ impl Editor {
             Some(Part::Left) => self.scroll_cols(-reverse),
             Some(Part::Right) => self.scroll_cols(reverse),
             Some(Part::HWell) => self.page_horizontal(x, reverse),
-            Some(Part::Work) => self.move_to(self.pos_at(x, y)),
+            Some(Part::Work) => self.click_text(self.pos_at(x, y), button),
             Some(Part::Back) | None => Action::None,
         }
     }
 
-    fn menu_press(&mut self, menu: Open, x: i32, y: i32, button: Button) -> Action {
-        let keep_open = match menu.hit(x, y) {
-            Some(i) => menu.menu.items[i].submenu || button == Button::Adjust,
-            None => menu.frame.contains(x, y),
-        };
-        if keep_open {
-            self.menu = Some(menu);
+    fn click_text(&mut self, pos: usize, button: Button) -> Action {
+        self.dragging = true;
+        if button == Button::Adjust {
+            return self.adjust_selection(pos);
         }
-        Action::Redraw
+        self.sel = None;
+        self.anchor = Some(pos);
+        self.move_to(pos)
     }
 
-    fn motion(&mut self, x: i32, y: i32) -> Action {
-        let Some(menu) = &mut self.menu else {
-            return Action::None;
-        };
-        let lit = menu.hit(x, y);
-        if lit == menu.highlight {
+    fn multi_click(&mut self, x: i32, y: i32, count: u8) -> Action {
+        if self.popups.is_open() || self.layout.hit(x, y) != Some(Part::Work) {
             return Action::None;
         }
-        menu.highlight = lit;
-        Action::Redraw
+        self.dragging = false;
+        let pos = self.pos_at(x, y);
+        match count {
+            2 => self.select_word_at(pos),
+            3 => self.select_line_at(pos),
+            _ => Action::None,
+        }
+    }
+
+    fn request_close(&mut self) -> Action {
+        if self.modified {
+            return self.open_prompt(minibuf::Prompt::ConfirmClose, "");
+        }
+        Action::Close
     }
 
     fn insert(&mut self, bytes: &[u8]) -> Action {
-        self.doc.insert(self.caret, bytes);
-        self.caret += bytes.len();
-        self.edited()
-    }
-
-    fn delete(&mut self, r: std::ops::Range<usize>) -> Action {
-        if r.is_empty() {
+        if self.read_only {
             return Action::None;
         }
-        self.caret = r.start;
-        self.doc.delete(r);
-        self.edited()
+        let edit = Edit::Insert {
+            pos: self.caret,
+            bytes: bytes.to_vec(),
+        };
+        self.history.record(edit.clone());
+        self.apply(&edit)
     }
 
-    fn edited(&mut self) -> Action {
+    fn delete(&mut self, r: Range<usize>) -> Action {
+        if r.is_empty() || self.read_only {
+            return Action::None;
+        }
+        let edit = Edit::Delete {
+            pos: r.start,
+            bytes: self.doc.range(r).into_owned(),
+        };
+        self.history.record(edit.clone());
+        self.apply(&edit)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Action {
+        let (pos, removed, inserted) = match edit {
+            Edit::Insert { pos, bytes } => {
+                self.doc.insert(*pos, bytes);
+                (*pos, 0, bytes.len())
+            }
+            Edit::Delete { pos, bytes } => {
+                self.doc.delete(*pos..pos + bytes.len());
+                (*pos, bytes.len(), 0)
+            }
+            Edit::Replace { pos, old, new } => {
+                self.doc.delete(*pos..pos + old.len());
+                self.doc.insert(*pos, new);
+                (*pos, old.len(), new.len())
+            }
+        };
+        self.caret = pos + inserted;
+        self.shift_marks(pos, removed, inserted);
+        self.sel = None;
+        self.anchor = None;
         self.modified = true;
         self.goal_col = None;
         self.reindex();
@@ -291,6 +405,7 @@ impl Editor {
     fn move_to(&mut self, pos: usize) -> Action {
         self.caret = pos.min(self.doc.len());
         self.goal_col = None;
+        self.extend_region();
         self.scroll_to_caret();
         Action::Redraw
     }
@@ -304,6 +419,7 @@ impl Editor {
         let target = line.saturating_add_signed(delta).min(self.lines.len() - 1);
         self.caret =
             self.lines[target] + byte_at_col(&self.glyphs(target), goal, self.line_len(target));
+        self.extend_region();
         self.scroll_to_caret();
         Action::Redraw
     }
@@ -357,8 +473,12 @@ impl Editor {
             .collect();
     }
 
+    fn line_of(&self, pos: usize) -> usize {
+        self.lines.partition_point(|&s| s <= pos) - 1
+    }
+
     fn caret_line(&self) -> usize {
-        self.lines.partition_point(|&s| s <= self.caret) - 1
+        self.line_of(self.caret)
     }
 
     fn line_end(&self, line: usize) -> usize {
@@ -376,7 +496,7 @@ impl Editor {
     }
 
     fn prev(&self, pos: usize) -> usize {
-        let line = self.lines.partition_point(|&s| s <= pos) - 1;
+        let line = self.line_of(pos);
         let rel = pos - self.lines[line];
         if rel == 0 {
             return pos.saturating_sub(1);
@@ -391,7 +511,7 @@ impl Editor {
     }
 
     fn next(&self, pos: usize) -> usize {
-        let line = self.lines.partition_point(|&s| s <= pos) - 1;
+        let line = self.line_of(pos);
         let (rel, len) = (pos - self.lines[line], self.line_len(line));
         if rel >= len {
             return (pos + 1).min(self.doc.len());
@@ -404,12 +524,38 @@ impl Editor {
                 .map_or(len, |g| g.byte)
     }
 
+    fn bar_visible(&self) -> bool {
+        self.mini.is_some() || self.message.is_some() || self.learning.is_some()
+    }
+
+    fn text_rect(&self) -> Rect {
+        let inner = self.layout.work_inner();
+        let bar = if self.bar_visible() {
+            self.config.font.height + 2
+        } else {
+            0
+        };
+        Rect::new(inner.x, inner.y, inner.w, inner.h - bar)
+    }
+
+    fn gutter(&self) -> i32 {
+        if !self.line_numbers {
+            return 0;
+        }
+        let digits = self.lines.len().to_string().len().max(3) as i32;
+        (digits + 1) * self.config.font.width
+    }
+
+    fn text_x(&self) -> i32 {
+        self.text_rect().x + MARGIN + self.gutter()
+    }
+
     fn rows(&self) -> usize {
-        (self.layout.work_inner().h / self.font.height).max(1) as usize
+        (self.text_rect().h / self.config.font.height).max(1) as usize
     }
 
     fn cols(&self) -> usize {
-        ((self.layout.work_inner().w - MARGIN) / self.font.width).max(1) as usize
+        ((self.text_rect().w - MARGIN - self.gutter()) / self.config.font.width).max(1) as usize
     }
 
     fn widest_visible(&self) -> usize {
@@ -432,22 +578,22 @@ impl Editor {
     }
 
     fn pos_at(&self, x: i32, y: i32) -> usize {
-        let inner = self.layout.work_inner();
-        let row = ((y - inner.y) / self.font.height).max(0) as usize;
+        let (area, font) = (self.text_rect(), &self.config.font);
+        let row = ((y - area.y) / font.height).clamp(0, self.rows() as i32 - 1) as usize;
         let line = (self.top + row).min(self.lines.len() - 1);
-        let col = ((x - inner.x - MARGIN + self.font.width / 2) / self.font.width).max(0) as usize
-            + self.left;
+        let col = ((x - self.text_x() + font.width / 2) / font.width).max(0) as usize + self.left;
         self.lines[line] + byte_at_col(&self.glyphs(line), col, self.line_len(line))
     }
 
     fn draw_text(&self, canvas: &mut Canvas) {
-        let inner = self.layout.work_inner();
-        canvas.fill(inner, WHITE);
+        canvas.fill(self.layout.work_inner(), WHITE);
         let caret_line = self.caret_line();
         for row in 0..self.rows().min(self.lines.len() - self.top) {
             let line = self.top + row;
-            let y = inner.y + row as i32 * self.font.height;
+            let y = self.text_rect().y + row as i32 * self.config.font.height;
+            self.draw_line_furniture(canvas, line, y);
             let glyphs = self.glyphs(line);
+            self.draw_selection(canvas, line, &glyphs, y);
             for g in glyphs.iter().filter(|g| g.ch != '\t') {
                 self.draw_cell(canvas, y, g.col, g.ch, BLACK);
             }
@@ -459,45 +605,67 @@ impl Editor {
         }
     }
 
+    fn draw_line_furniture(&self, canvas: &mut Canvas, line: usize, y: i32) {
+        let (font, area) = (&self.config.font, self.text_rect());
+        if self.marks.iter().any(|m| self.line_of(*m) == line) {
+            canvas.fill(Rect::new(area.x, y, MARGIN - 1, font.height), DARK_BLUE);
+        }
+        if self.line_numbers {
+            let number = (line + 1).to_string();
+            let x = self.text_x() - font.width - font.str_width(&number);
+            font.draw_str(canvas, x, y, &number, GREY4);
+        }
+    }
+
+    fn draw_selection(&self, canvas: &mut Canvas, line: usize, glyphs: &[Glyph], y: i32) {
+        let Some(sel) = &self.sel else { return };
+        let start = self.lines[line];
+        let selected = glyphs
+            .iter()
+            .filter(|g| sel.contains(&(start + g.byte)))
+            .map(|g| (g.col, g.width));
+        let end = self.line_end(line);
+        let newline =
+            (sel.contains(&end) && end < self.doc.len()).then(|| (col_of(glyphs, end - start), 1));
+        for (col, width) in selected.chain(newline) {
+            if let Some(x) = self.cell_x(col) {
+                let font = &self.config.font;
+                canvas.fill(
+                    Rect::new(x, y, font.width * width as i32, font.height),
+                    LIGHT_BLUE,
+                );
+            }
+        }
+    }
+
     fn cell_x(&self, col: usize) -> Option<i32> {
         let col = col.checked_sub(self.left).filter(|c| *c < self.cols())?;
-        Some(self.layout.work_inner().x + MARGIN + col as i32 * self.font.width)
+        Some(self.text_x() + col as i32 * self.config.font.width)
     }
 
     fn draw_cell(&self, canvas: &mut Canvas, y: i32, col: usize, ch: char, fg: u32) {
         if let Some(x) = self.cell_x(col) {
-            self.font.draw_char(canvas, x, y, ch, fg);
+            self.config.font.draw_char(canvas, x, y, ch, fg);
         }
     }
 
     fn draw_caret(&self, canvas: &mut Canvas, y: i32, col: usize, ch: char) {
         let Some(x) = self.cell_x(col) else { return };
-        let cell = Rect::new(x, y, self.font.width, self.font.height);
-        if self.focused {
-            canvas.fill(cell, RED);
-            self.font
-                .draw_char(canvas, x, y, if ch == '\t' { ' ' } else { ch }, WHITE);
-        } else {
+        let font = &self.config.font;
+        let cell = Rect::new(x, y, font.width, font.height);
+        if !self.focused || self.mini.is_some() {
             canvas.frame(cell, RED);
+            return;
         }
-    }
-}
-
-/// The Zap window menu (middle click), per Zap's default `Menus` file.
-fn window_menu() -> Menu {
-    Menu {
-        title: "Zap".into(),
-        items: vec![
-            Item::sub("File..."),
-            Item::sub("Selection"),
-            Item::sub("Mode"),
-            Item::sub("Edit"),
-            Item::sub("Display"),
-            Item::sub("Misc").then_separator(),
-            Item::sub("Learn"),
-            Item::sub("Search"),
-            Item::sub("Programming"),
-        ],
+        let cell = if self.overwrite {
+            cell
+        } else {
+            Rect::new(x, y, font.width / 4, font.height)
+        };
+        canvas.fill(cell, RED);
+        if self.overwrite {
+            font.draw_char(canvas, x, y, if ch == '\t' { ' ' } else { ch }, WHITE);
+        }
     }
 }
 
@@ -537,17 +705,23 @@ fn byte_at_col(glyphs: &[Glyph], col: usize, line_len: usize) -> usize {
 }
 
 #[cfg(test)]
+fn test_editor(text: &str, caret: usize) -> Editor {
+    let mut ed = Editor::new(text.as_bytes().to_vec(), None, Rc::new(Config::builtin()));
+    ed.caret = caret;
+    ed
+}
+
+#[cfg(test)]
+fn run_str(ed: &mut Editor, src: &str) -> Action {
+    ed.run(&crate::command::parse(src).expect("valid command"))
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn editor(text: &str, caret: usize) -> Editor {
-        let mut ed = Editor::new(text.as_bytes().to_vec(), None, Rc::new(Font::spleen()));
-        ed.caret = caret;
-        ed
-    }
-
     fn keys(ks: &[Key]) -> Vec<Input> {
-        ks.iter().map(|k| Input::Key(*k)).collect()
+        ks.iter().map(|k| Input::Key(Stroke::plain(*k))).collect()
     }
 
     #[test]
@@ -556,6 +730,7 @@ mod tests {
         let cases: Vec<(&str, usize, Vec<Input>, &str, usize)> = vec![
             ("", 0, typed, "zap", 3),
             ("ab", 1, keys(&[Key::Return]), "a\nb", 2),
+            ("  ab", 4, keys(&[Key::Return]), "  ab\n  ", 7),
             ("ab", 2, keys(&[Key::Backspace]), "a", 1),
             ("ab", 0, keys(&[Key::Backspace]), "ab", 0),
             ("ab", 0, keys(&[Key::Delete]), "b", 0),
@@ -563,9 +738,23 @@ mod tests {
             ("aäb", 3, keys(&[Key::Backspace]), "ab", 1),
             ("aäb", 1, keys(&[Key::Delete]), "ab", 1),
             ("x", 0, keys(&[Key::Tab]), "\tx", 1),
+            (
+                "ab",
+                1,
+                vec![Input::Key(Stroke::plain(Key::Insert)), Input::Char('X')],
+                "aX",
+                2,
+            ),
+            (
+                "a\n",
+                1,
+                vec![Input::Key(Stroke::plain(Key::Insert)), Input::Char('X')],
+                "aX\n",
+                2,
+            ),
         ];
         for (start, caret, inputs, want, want_caret) in cases {
-            let mut ed = editor(start, caret);
+            let mut ed = test_editor(start, caret);
             for i in inputs {
                 ed.handle(i);
             }
@@ -595,7 +784,7 @@ mod tests {
             (17, vec![Key::Right], 17),
         ];
         for (caret, ks, want) in cases {
-            let mut ed = editor(text, caret);
+            let mut ed = test_editor(text, caret);
             for i in keys(&ks) {
                 ed.handle(i);
             }
@@ -635,10 +824,26 @@ mod tests {
             (press(300, 10, Button::Select), Action::Move),
             (press(630, 470, Button::Select), Action::ResizeDrag),
             (press(300, 200, Button::Menu), Action::Redraw),
-            (Input::Key(Key::F3), Action::Save),
+            (Input::CloseRequest, Action::Close),
         ];
         for (input, want) in cases {
-            assert_eq!(editor("", 0).handle(input), want, "{input:?}");
+            assert_eq!(test_editor("", 0).handle(input), want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn closing_modified_asks_first() {
+        let cases = [('y', Action::Close), ('n', Action::Redraw)];
+        for (answer, want) in cases {
+            let mut ed = test_editor("", 0);
+            ed.handle(Input::Char('x'));
+            assert_eq!(
+                ed.handle(Input::CloseRequest),
+                Action::Redraw,
+                "prompt instead of closing"
+            );
+            assert_eq!(ed.handle(Input::Char(answer)), want, "answer {answer}");
+            assert!(ed.mini.is_none());
         }
     }
 
@@ -651,7 +856,7 @@ mod tests {
             (Button::Adjust, 630, 470 - 30, 0),
         ];
         for (button, x, y, want_top) in cases {
-            let mut ed = editor(&text, 0);
+            let mut ed = test_editor(&text, 0);
             ed.handle(Input::Press { x, y, button });
             assert_eq!(ed.top, want_top, "{button:?} at y={y}");
         }
@@ -659,7 +864,7 @@ mod tests {
 
     #[test]
     fn click_places_caret() {
-        let mut ed = editor("hello\nworld", 0);
+        let mut ed = test_editor("hello\nworld", 0);
         let inner = ed.layout.work_inner();
         ed.handle(Input::Press {
             x: inner.x + MARGIN + 2 * 8 + 1,
@@ -670,23 +875,41 @@ mod tests {
     }
 
     #[test]
-    fn menu_opens_and_closes() {
-        let mut ed = editor("", 0);
+    fn line_numbers_shift_text() {
+        let mut ed = test_editor("hello\nworld", 0);
+        run_str(&mut ed, "LINENOS 1");
+        let inner = ed.layout.work_inner();
+        let x = inner.x + MARGIN + 4 * 8 + 2 * 8 + 1;
         ed.handle(Input::Press {
-            x: 300,
-            y: 200,
-            button: Button::Menu,
+            x,
+            y: inner.y + 3,
+            button: Button::Select,
         });
-        assert!(ed.menu.is_some());
-        ed.handle(Input::Key(Key::Escape));
-        assert!(ed.menu.is_none());
+        assert_eq!(ed.caret(), 2, "gutter of 3 digits plus a space");
     }
 
     #[test]
     fn title_marks_modified() {
-        let mut ed = Editor::new(Vec::new(), Some("/tmp/a".into()), Rc::new(Font::spleen()));
+        let mut ed = Editor::new(
+            Vec::new(),
+            Some("/tmp/a".into()),
+            Rc::new(Config::builtin()),
+        );
         assert_eq!(ed.title(), "/tmp/a");
         ed.handle(Input::Char('x'));
         assert_eq!(ed.title(), "/tmp/a *");
+    }
+
+    #[test]
+    fn actions_combine_by_significance() {
+        let cases = [
+            (Action::None, Action::Redraw, Action::Redraw),
+            (Action::Redraw, Action::None, Action::Redraw),
+            (Action::Redraw, Action::Close, Action::Close),
+            (Action::Close, Action::Redraw, Action::Close),
+        ];
+        for (a, b, want) in cases {
+            assert_eq!(a.and(b), want, "{a:?} and {b:?}");
+        }
     }
 }

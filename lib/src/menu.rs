@@ -1,10 +1,10 @@
 //! RISC OS menus: grey title bar, white entries, inverted highlight,
-//! dotted separators and submenu arrows.
+//! dotted separators, submenu arrows, ticks and shaded entries.
 
 use crate::canvas::{Canvas, Rect};
 use crate::font::Font;
-use crate::furniture::{draw_submenu_arrow, TOOL};
-use crate::palette::{BLACK, GREY2, GREY4, WHITE};
+use crate::furniture::{TOOL, draw_submenu_arrow, draw_tick};
+use crate::palette::{BLACK, GREY2, GREY3, GREY4, WHITE};
 
 const PAD: i32 = 12;
 const ARROW_W: i32 = 18;
@@ -17,6 +17,8 @@ pub struct Item {
     pub label: String,
     pub submenu: bool,
     pub separator_after: bool,
+    pub ticked: bool,
+    pub shaded: bool,
 }
 
 impl Item {
@@ -26,6 +28,8 @@ impl Item {
             label: label.into(),
             submenu: false,
             separator_after: false,
+            ticked: false,
+            shaded: false,
         }
     }
 
@@ -63,11 +67,16 @@ impl Open {
     /// Opens `menu` near the pointer the RISC OS way (left edge a little
     /// left of the pointer), kept inside `bounds`.
     pub fn new(menu: Menu, px: i32, py: i32, bounds: Rect, font: &Font) -> Self {
+        Self::at(menu, px - POINTER_OFFSET, py - TOOL / 2, bounds, font)
+    }
+
+    /// Opens `menu` with its top-left corner at (`x`, `y`), kept inside `bounds`.
+    pub fn at(menu: Menu, x: i32, y: i32, bounds: Rect, font: &Font) -> Self {
         let item_h = font.height + 4;
         let w = menu_width(&menu, font);
         let h = TOOL + menu.items.iter().map(|i| item_h + sep(i)).sum::<i32>() + 1;
-        let x = (px - POINTER_OFFSET).clamp(bounds.x, (bounds.right() - w).max(bounds.x));
-        let y = (py - TOOL / 2).clamp(bounds.y, (bounds.bottom() - h).max(bounds.y));
+        let x = x.clamp(bounds.x, (bounds.right() - w).max(bounds.x));
+        let y = y.clamp(bounds.y, (bounds.bottom() - h).max(bounds.y));
         let items = item_rects(&menu, x + 1, y + TOOL, w - 2, item_h);
         Self {
             menu,
@@ -80,6 +89,12 @@ impl Open {
     /// Index of the entry under (`x`, `y`).
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
         self.items.iter().position(|r| r.contains(x, y))
+    }
+
+    /// Whether `x` lies over the submenu arrow area of entry `i`; moving
+    /// there opens the submenu, as on RISC OS.
+    pub fn in_arrow(&self, i: usize, x: i32) -> bool {
+        self.items.get(i).is_some_and(|r| x >= r.right() - ARROW_W)
     }
 
     /// Draws the menu on top of whatever is below it.
@@ -102,7 +117,11 @@ impl Open {
     }
 
     fn draw_item(&self, canvas: &mut Canvas, font: &Font, item: &Item, r: Rect, lit: bool) {
-        let (bg, fg) = if lit { (BLACK, WHITE) } else { (WHITE, BLACK) };
+        let (bg, fg) = match (lit && !item.shaded, item.shaded) {
+            (true, _) => (BLACK, WHITE),
+            (false, true) => (WHITE, GREY3),
+            (false, false) => (WHITE, BLACK),
+        };
         canvas.fill(r, bg);
         font.draw_str(
             canvas,
@@ -111,6 +130,9 @@ impl Open {
             &item.label,
             fg,
         );
+        if item.ticked {
+            draw_tick(canvas, Rect::new(r.x, r.y, PAD - 1, r.h), fg);
+        }
         if item.submenu {
             draw_submenu_arrow(
                 canvas,
@@ -184,6 +206,22 @@ mod tests {
         for (y, want) in cases {
             assert_eq!(m.hit(x, y), want, "y offset {}", y - top);
         }
+    }
+
+    #[test]
+    fn arrow_area_is_right_edge() {
+        let font = Font::spleen();
+        let m = Open::new(sample(), 100, 100, Rect::new(0, 0, 1000, 1000), &font);
+        let r = m.items[0];
+        let cases = [
+            (r.x + 2, false),
+            (r.right() - ARROW_W - 1, false),
+            (r.right() - 2, true),
+        ];
+        for (x, want) in cases {
+            assert_eq!(m.in_arrow(0, x), want, "x offset {}", x - r.x);
+        }
+        assert!(!m.in_arrow(9, r.right() - 2), "no such entry");
     }
 
     #[test]

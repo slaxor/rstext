@@ -162,6 +162,10 @@ const RESIZE: &[&str] = &[
     "......XXXX",
 ];
 
+const TICK: &[&str] = &[
+    "......X", ".....XX", "X...XX.", "XX.XX..", ".XXX...", "..X....",
+];
+
 const TOOLS: [(Part, &[&str], Orient); 8] = [
     (Part::Back, BACK, Orient::Up),
     (Part::Close, CLOSE, Orient::Up),
@@ -187,6 +191,11 @@ pub fn draw(canvas: &mut Canvas, layout: &Layout, font: &Font, f: &Furniture) {
 /// Draws a right-pointing arrow centred in `r`, as used for submenu marks.
 pub fn draw_submenu_arrow(canvas: &mut Canvas, r: Rect, colour: u32) {
     draw_icon(canvas, r, ARROW, Orient::Right, colour);
+}
+
+/// Draws a menu tick mark centred in `r`.
+pub fn draw_tick(canvas: &mut Canvas, r: Rect, colour: u32) {
+    draw_icon(canvas, r, TICK, Orient::Up, colour);
 }
 
 /// Slider position inside `well` for extent `e`.

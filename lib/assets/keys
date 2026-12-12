@@ -1,0 +1,91 @@
+| zap default keymap: [s][c]Key  COMMAND[:COMMAND...]
+| s = Shift, c = Ctrl. Plain typing inserts characters and needs no binding.
+| Follows Zap's defaults where a PC keyboard has the key; Delete and End
+| behave PC-style (RISC OS: Delete erases left, Copy/End erases right).
+| Override with ~/.config/zap/keys
+
+| cursor movement: Shift = word/page, Ctrl = line/file ends (as RISC OS)
+Left		LEFT
+Right		RIGHT
+Up		UP
+Down		DOWN
+sLeft		SLEFT
+sRight		SRIGHT
+sUp		SUP
+sDown		SDOWN
+cLeft		CLEFT
+cRight		CRIGHT
+cUp		CUP
+cDown		CDOWN
+Home		CLEFT
+End		CRIGHT
+cHome		CUP
+cEnd		CDOWN
+PageUp		SUP
+PageDown	SDOWN
+
+| editing
+Backspace	DELETE "PREV"
+Delete		DELETE "NEXT"
+cBackspace	DELETE "LINESTART"
+cDelete		DELETE "LINE"
+Return		RETURN
+Tab		TAB
+Insert		TOGGLEINSERT
+Escape		ESCAPE
+cG		CANCEL
+cK		DELTOEND
+cJ		INDENT
+sTab		OUTDENT
+
+| selection and clipboard (Zap: ^C/^V copy/move the selection to the caret)
+cSpace		SELREGION
+cT		SELECTBUFFER
+cZ		CLEARSEL
+cC		COPYSEL
+cV		MOVESEL
+cX		CUT
+cY		PASTE
+cE		KEEPREGION
+sInsert		PASTE
+cInsert		KEEPREGION
+scU		UPPERCASE
+scL		LOWERCASE
+scS		SWAPCASE
+
+| search and navigation
+cS		SEARCHFORWARD
+cR		SEARCHBACK
+cN		NEXTMATCH
+cP		LASTMATCH
+F4		SEARCHFORWARD
+sF4		REPLACE
+F5		GOTO
+F7		SEARCHBUF
+sF7		NEXTMATCH
+cF7		LASTMATCH
+F6		TOGGLEMARK
+sF6		LASTMARK
+sF9		NEXTMARK
+
+| function keys as in Zap
+F1		EXECUTE
+cL		LEARN
+sF1		SPLITLINE
+cF1		JOINLINE
+cF2		CLOSEWINDOW
+F3		SAVE
+cF3		QUICKSAVE
+sF3		SAVESEL
+F8		FASTUNDO
+F9		REDO
+sF5		FULLUNDO
+F10		DELLINE
+sF10		DELTOSTART
+cF10		DELETE "LINEEND"
+cF11		LASTMARK
+sF11		TOGGLEMARK
+scG		TOGGLEWIND
+scN		LINENOS 0
+scP		LINENOS 1
+cEscape		COMMAND

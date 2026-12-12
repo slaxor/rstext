@@ -6,8 +6,8 @@ use std::io::Write;
 use std::rc::Rc;
 
 use zap::canvas::Canvas;
+use zap::config::Config;
 use zap::editor::{Button, Editor, Input};
-use zap::font::Font;
 
 const W: u32 = 640;
 const H: u32 = 400;
@@ -17,7 +17,7 @@ fn main() -> std::io::Result<()> {
     let out = args.next().unwrap_or_else(|| "snapshot.ppm".into());
     let src = args.next().unwrap_or_else(|| "lib/src/gap.rs".into());
     let scale: u32 = args.next().and_then(|s| s.parse().ok()).unwrap_or(1);
-    let mut ed = Editor::open(src.into(), Rc::new(Font::spleen()))?;
+    let mut ed = Editor::open(src.into(), Rc::new(Config::builtin()))?;
     for input in [
         Input::Resize {
             w: W as i32,

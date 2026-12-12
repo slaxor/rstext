@@ -1,0 +1,110 @@
+| zap default menus, in the syntax of Zap's Menus source files.
+| Only commands zap implements appear here; a test keeps it that way.
+| Override with ~/.config/zap/menus
+
+.Zap.Window "Zap"
+	"File..."		SAVE > .File
+	"Selection"		> .Selection
+	"Edit"			> .Edit
+	"Display"		> .Display
+	"Misc"			> .Misc
+	-
+	"Learn"			> .Learn
+	"Search"		> .Search
+
+.File "File"
+	"Save"			QUICKSAVE
+	"Save as..."		SAVE
+	"Insert file..."	INSERTFILE
+	"Word count"		WC
+	-
+	"Read only"		READONLY
+	-
+	"Search..."		SEARCHFORWARD
+	"Replace..."		REPLACE
+	"Goto..."		GOTO
+	-
+	"Close"			CLOSEWINDOW
+
+.Selection "Selection"
+	"Save..."		SAVESEL
+	"Process"		> .Selection.Process
+	"Word count"		WCSEL
+	"Alter selection"	> .Selection.Alter
+
+.Selection.Process "Process"
+	"Indent"		INDENT
+	"Outdent"		OUTDENT
+	"Strip spaces"		STRIPSPACES
+	-
+	"Swap case"		SWAPCASE
+	"UPPER case"		UPPERCASE
+	"lower case"		LOWERCASE
+
+.Selection.Alter "Alter sel"
+	"Start selection"	SELREGION
+	"Select word"		SELECTWORD
+	"Select line"		SELECTLINE
+	"Select buffer"		SELECTBUFFER
+	-
+	"Copy to clip"		KEEPREGION
+	"Cut to clip"		CUT
+	"Paste clip"		PASTE
+	-
+	"Copy to caret"		COPYSEL
+	"Move to caret"		MOVESEL
+	"Clear"			CLEARSEL
+
+.Edit "Edit"
+	"Overwrite"		TOGGLEINSERT
+	"Auto indent"		AUTOINDENT
+	"Tabs as spaces"	TABSASSPACES
+	-
+	"Undo"			FASTUNDO
+	"Redo"			REDO
+
+.Display "Display"
+	"Line numbers"		> .Display.LineNos
+
+.Display.LineNos "Line nos"
+	"None"			LINENOS 0
+	"Logical"		LINENOS 1
+
+.Misc "Misc"
+	"Insert"		> .Misc.Insert
+	"Delete"		> .Misc.Delete
+	"Marks"			> .Misc.Marks
+	"Command..."		COMMAND
+	-
+	"Toggle size"		TOGGLEWIND
+	"Close window"		CLOSEWINDOW
+
+.Misc.Insert "Insert"
+	"Split line"		SPLITLINE
+	"Insert a file"		INSERTFILE
+
+.Misc.Delete "Delete"
+	"Delete word"		DELETE "WORD"
+	"Delete line"		DELLINE
+	"Delete to line start"	DELTOSTART
+	"Delete to line end"	DELTOEND
+	"Delete to file start"	DELETE "FILESTART"
+	"Delete to file end"	DELETE "FILEEND"
+	-
+	"Join line"		JOINLINE
+
+.Misc.Marks "Marks"
+	"Toggle mark"		TOGGLEMARK
+	"Last mark"		LASTMARK
+	"Next mark"		NEXTMARK
+
+.Search "Search"
+	"Forward"		SEARCHFORWARD
+	"Backward"		SEARCHBACK
+	"Next match"		NEXTMATCH
+	"Last match"		LASTMATCH
+	"Replace..."		REPLACE
+
+.Learn "Learn"
+	"Learn"			LEARN
+	"Execute"		EXECUTE
