@@ -1,0 +1,47 @@
+//! Renders a sample window headless and writes it as a PPM image.
+//!
+//! usage: cargo run -p rzap --example snapshot -- out.ppm [file]
+
+use std::io::Write;
+use std::rc::Rc;
+
+use rzap::canvas::Canvas;
+use rzap::editor::{Button, Editor, Input};
+use rzap::font::Font;
+
+const W: u32 = 640;
+const H: u32 = 400;
+
+fn main() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(1);
+    let out = args.next().unwrap_or_else(|| "snapshot.ppm".into());
+    let src = args.next().unwrap_or_else(|| "lib/src/gap.rs".into());
+    let mut ed = Editor::open(src.into(), Rc::new(Font::spleen_8x16()))?;
+    for input in [
+        Input::Resize {
+            w: W as i32,
+            h: H as i32,
+        },
+        Input::Char('/'),
+        Input::Press {
+            x: 330,
+            y: 120,
+            button: Button::Menu,
+        },
+        Input::Motion { x: 340, y: 200 },
+    ] {
+        ed.handle(input);
+    }
+    let mut px = vec![0u32; (W * H) as usize];
+    ed.draw(&mut Canvas::new(&mut px, W, H));
+    write_ppm(&out, &px)
+}
+
+fn write_ppm(path: &str, px: &[u32]) -> std::io::Result<()> {
+    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+    writeln!(f, "P6 {W} {H} 255")?;
+    for p in px {
+        f.write_all(&p.to_be_bytes()[1..])?;
+    }
+    f.flush()
+}

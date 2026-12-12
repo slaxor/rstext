@@ -1,0 +1,12 @@
+[package]
+name = "zap-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "zap"
+path = "src/main.rs"
+
+[dependencies]
+zap = { path = "../lib" }
