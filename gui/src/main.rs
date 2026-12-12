@@ -47,6 +47,7 @@ struct Win {
     editor: Editor,
     scale: u32,
     cursor: (i32, i32),
+    focused_at: u64,
 }
 
 struct App {
@@ -55,6 +56,7 @@ struct App {
     pending: Vec<Editor>,
     wins: Vec<Win>,
     opened: u64,
+    focus_clock: u64,
     sway: Option<Sway>,
     mods: ModifiersState,
     last_click: Option<Click>,
@@ -87,6 +89,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         pending,
         wins: Vec::new(),
         opened: 0,
+        focus_clock: 0,
         sway: Sway::from_env(),
         mods: ModifiersState::empty(),
         last_click: None,
@@ -156,6 +159,10 @@ impl ApplicationHandler for App {
             }
             WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_lines(delta)),
             WindowEvent::Focused(f) => {
+                if f {
+                    self.focus_clock += 1;
+                    win.focused_at = self.focus_clock;
+                }
                 if let (true, Some(sway)) = (f, &self.sway)
                     && let Err(e) = sway.mark_focused(win.number)
                 {
@@ -217,14 +224,13 @@ impl App {
                 self.open(event_loop, view);
                 Ok(())
             }
-            Action::NextWindow => {
-                let next = &self.wins[(i + 1) % self.wins.len()];
-                match &self.sway {
-                    Some(sway) => sway.focus(next.number).map_err(Into::into),
-                    None => {
-                        next.window.focus_window();
-                        Ok(())
-                    }
+            Action::NextWindow => self.focus((i + 1) % self.wins.len()),
+            Action::Back => {
+                self.wins[i].focused_at = 0;
+                let stamps: Vec<u64> = self.wins.iter().map(|w| w.focused_at).collect();
+                match window_below(&stamps, i) {
+                    Some(j) => self.focus(j),
+                    None => Err("No other Zap window to bring forward".into()),
                 }
             }
             Action::Open(path) => match Editor::open(path.clone(), config) {
@@ -266,9 +272,21 @@ impl App {
                     editor,
                     scale,
                     cursor: (0, 0),
+                    focused_at: 0,
                 });
             }
             Err(e) => self.fail(event_loop, e),
+        }
+    }
+
+    fn focus(&self, j: usize) -> Result<(), Box<dyn Error>> {
+        let win = &self.wins[j];
+        match &self.sway {
+            Some(sway) => sway.focus(win.number).map_err(Into::into),
+            None => {
+                win.window.focus_window();
+                Ok(())
+            }
         }
     }
 
@@ -331,4 +349,31 @@ fn create_window(
     let context = softbuffer::Context::new(Rc::clone(&window))?;
     let surface = Surface::new(&context, Rc::clone(&window))?;
     Ok((window, surface))
+}
+
+/// The window that comes to the front when window `i` goes to the back:
+/// the most recently focused other one. `stamps` are focus times.
+fn window_below(stamps: &[u64], i: usize) -> Option<usize> {
+    (0..stamps.len())
+        .filter(|&j| j != i)
+        .max_by_key(|&j| stamps[j])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_below;
+
+    #[test]
+    fn back_brings_up_the_last_focused_window() {
+        let cases: [(&[u64], usize, Option<usize>); 5] = [
+            (&[0], 0, None),
+            (&[0, 3], 0, Some(1)),
+            (&[5, 2, 4], 0, Some(2)),
+            (&[5, 2, 4], 2, Some(0)),
+            (&[0, 0, 0], 1, Some(2)),
+        ];
+        for (stamps, i, want) in cases {
+            assert_eq!(window_below(stamps, i), want, "{stamps:?} back {i}");
+        }
+    }
 }

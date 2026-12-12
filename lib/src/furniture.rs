@@ -213,6 +213,24 @@ pub fn slider(well: Rect, e: Extent, vertical: bool) -> Rect {
     }
 }
 
+/// Scroll offset that puts the slider's leading edge at `edge` (a y or x
+/// coordinate); the inverse of [`slider`], clamped to the scrollable range.
+pub fn offset_at(well: Rect, e: Extent, vertical: bool, edge: i32) -> i32 {
+    let track = well.inset(2);
+    let s = slider(well, e, vertical);
+    let (start, len, size) = if vertical {
+        (track.y, track.h, s.h)
+    } else {
+        (track.x, track.w, s.w)
+    };
+    let (room, scrollable) = (len - size, (e.total - e.visible).max(0));
+    if room <= 0 || scrollable == 0 {
+        return 0;
+    }
+    let moved = (edge - start).clamp(0, room);
+    (moved * scrollable + room / 2) / room
+}
+
 fn draw_tool(canvas: &mut Canvas, r: Rect, icon: &[&str], orient: Orient) {
     canvas.frame(r, BLACK);
     canvas.fill(r.inset(1), GREY1);
@@ -376,6 +394,43 @@ mod tests {
         for (e, want) in cases {
             assert_eq!(slider(well, e, true), want, "{e:?}");
         }
+    }
+
+    #[test]
+    fn offset_at_inverts_slider() {
+        let well = Rect::new(0, 0, 22, 104);
+        let e = |offset| Extent {
+            total: 100,
+            visible: 50,
+            offset,
+        };
+        for offset in [0, 1, 17, 25, 49, 50] {
+            let s = slider(well, e(offset), true);
+            assert_eq!(
+                offset_at(well, e(0), true, s.y),
+                offset,
+                "slider at y={}",
+                s.y
+            );
+        }
+        let cases = [(-30, 0, "above the track"), (500, 50, "below the track")];
+        for (edge, want, why) in cases {
+            assert_eq!(offset_at(well, e(0), true, edge), want, "{why}");
+        }
+        assert_eq!(
+            offset_at(
+                well,
+                Extent {
+                    total: 10,
+                    visible: 50,
+                    offset: 0
+                },
+                true,
+                40
+            ),
+            0,
+            "nothing to scroll"
+        );
     }
 
     #[test]

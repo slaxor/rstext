@@ -89,6 +89,8 @@ pub enum Action {
     NewView,
     /// Bring the next window to the front.
     NextWindow,
+    /// Send this window behind the others (the back icon).
+    Back,
     /// Open a window for this file.
     Open(PathBuf),
     /// Open a window on a new, empty document.
@@ -107,6 +109,13 @@ impl Action {
             (a, _) => a,
         }
     }
+}
+
+/// A slider being dragged; `grab` is where on the slider it was taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SliderDrag {
+    vertical: bool,
+    grab: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +137,7 @@ pub struct Editor {
     sel: Option<Range<usize>>,
     anchor: Option<usize>,
     dragging: bool,
+    slider_drag: Option<SliderDrag>,
     top: usize,
     left: usize,
     layout: Layout,
@@ -176,6 +186,7 @@ impl Editor {
             sel: None,
             anchor: None,
             dragging: false,
+            slider_drag: None,
             top: 0,
             left: 0,
             layout: Layout { w: 640, h: 480 },
@@ -334,12 +345,17 @@ impl Editor {
             Input::Key(stroke) => self.key(stroke),
             Input::Press { x, y, button } => self.press(x, y, button),
             Input::Repeat { x, y, count } => self.multi_click(x, y, count),
+            Input::Release { .. } if self.slider_drag.is_some() => {
+                self.slider_drag = None;
+                Action::None
+            }
             Input::Release { .. } => {
                 self.dragging = false;
                 self.anchor = None;
                 Action::None
             }
             Input::Motion { x, y } if self.popups.is_open() => self.menu_motion(x, y),
+            Input::Motion { x, y } if self.slider_drag.is_some() => self.drag_slider(x, y),
             Input::Motion { x, y } if self.dragging => self.move_to(self.pos_at(x, y)),
             Input::Motion { .. } => Action::None,
             Input::Wheel(dy) => self.scroll_by(-dy * WHEEL_LINES),
@@ -409,12 +425,13 @@ impl Editor {
             Some(Part::Resize) => Action::ResizeDrag,
             Some(Part::Up) => self.scroll_by(-reverse),
             Some(Part::Down) => self.scroll_by(reverse),
-            Some(Part::VWell) => self.page_vertical(y, reverse),
+            Some(Part::VWell) => self.well_press(true, x, y, reverse),
             Some(Part::Left) => self.scroll_cols(-reverse),
             Some(Part::Right) => self.scroll_cols(reverse),
-            Some(Part::HWell) => self.page_horizontal(x, reverse),
+            Some(Part::HWell) => self.well_press(false, x, y, reverse),
             Some(Part::Work) => self.click_text(x, y, button),
-            Some(Part::Back) | None => Action::None,
+            Some(Part::Back) => Action::Back,
+            None => Action::None,
         }
     }
 
@@ -534,16 +551,57 @@ impl Editor {
         Action::Redraw
     }
 
-    fn page_vertical(&mut self, y: i32, reverse: i32) -> Action {
-        let s = furniture::slider(self.layout.rect(Part::VWell), self.extents().0, true);
-        let dir = if y < s.y { -1 } else { 1 };
-        self.scroll_by(dir * reverse * self.rows() as i32)
+    /// A press in a scroll well: on the slider it starts a drag, beside it
+    /// it pages towards the press (Adjust: away from it).
+    fn well_press(&mut self, vertical: bool, x: i32, y: i32, reverse: i32) -> Action {
+        let s = self.slider_rect(vertical);
+        if s.contains(x, y) {
+            let grab = if vertical { y - s.y } else { x - s.x };
+            self.slider_drag = Some(SliderDrag { vertical, grab });
+            return Action::None;
+        }
+        let before = if vertical { y < s.y } else { x < s.x };
+        let dir = if before { -1 } else { 1 } * reverse;
+        if vertical {
+            self.scroll_by(dir * self.rows() as i32)
+        } else {
+            self.scroll_cols(dir * self.cols() as i32)
+        }
     }
 
-    fn page_horizontal(&mut self, x: i32, reverse: i32) -> Action {
-        let s = furniture::slider(self.layout.rect(Part::HWell), self.extents().1, false);
-        let dir = if x < s.x { -1 } else { 1 };
-        self.scroll_cols(dir * reverse * self.cols() as i32)
+    fn drag_slider(&mut self, x: i32, y: i32) -> Action {
+        let Some(SliderDrag { vertical, grab }) = self.slider_drag else {
+            return Action::None;
+        };
+        let (well, extent) = self.well(vertical);
+        let edge = if vertical { y } else { x } - grab;
+        let offset = furniture::offset_at(well, extent, vertical, edge).max(0) as usize;
+        let (old_top, old_left) = (self.top, self.left);
+        if vertical {
+            self.top = offset;
+            self.clamp_scroll();
+        } else {
+            self.left = offset;
+        }
+        if (self.top, self.left) == (old_top, old_left) {
+            Action::None
+        } else {
+            Action::Redraw
+        }
+    }
+
+    fn well(&self, vertical: bool) -> (Rect, Extent) {
+        let (v, h) = self.extents();
+        if vertical {
+            (self.layout.rect(Part::VWell), v)
+        } else {
+            (self.layout.rect(Part::HWell), h)
+        }
+    }
+
+    fn slider_rect(&self, vertical: bool) -> Rect {
+        let (well, extent) = self.well(vertical);
+        furniture::slider(well, extent, vertical)
     }
 
     fn extents(&self) -> (Extent, Extent) {
@@ -961,6 +1019,7 @@ mod tests {
     fn furniture_clicks() {
         let press = |x, y, button| Input::Press { x, y, button };
         let cases = [
+            (press(5, 5, Button::Select), Action::Back),
             (press(30, 5, Button::Select), Action::Close),
             (press(630, 5, Button::Select), Action::ToggleSize),
             (press(300, 10, Button::Select), Action::Move),
@@ -1002,6 +1061,53 @@ mod tests {
             ed.handle(Input::Press { x, y, button });
             assert_eq!(ed.top, want_top, "{button:?} at y={y}");
         }
+    }
+
+    #[test]
+    fn dragging_the_sliders_scrolls() {
+        let mut ed = test_editor(&format!("{}\n", "x".repeat(300)).repeat(200), 0);
+        let v = ed.slider_rect(true);
+        let (x, y) = (v.x + v.w / 2, v.y + 2);
+        ed.handle(Input::Press {
+            x,
+            y,
+            button: Button::Select,
+        });
+        assert_eq!(ed.top, 0, "grabbing does not page");
+        ed.handle(Input::Motion { x, y: y + 100 });
+        let dragged = ed.top;
+        assert!(dragged > 30, "top follows the pointer: {dragged}");
+        ed.handle(Input::Motion { x, y: 10_000 });
+        assert_eq!(ed.top, ed.row_count() - ed.rows(), "clamped at the end");
+        ed.handle(Input::Motion { x, y });
+        assert_eq!(ed.top, 0, "and back");
+        ed.handle(Input::Release {
+            button: Button::Select,
+        });
+        ed.handle(Input::Motion { x, y: y + 100 });
+        assert_eq!(ed.top, 0, "released");
+
+        let h = ed.slider_rect(false);
+        let (x, y) = (h.x + 2, h.y + h.h / 2);
+        ed.handle(Input::Press {
+            x,
+            y,
+            button: Button::Select,
+        });
+        ed.handle(Input::Motion { x: x + 150, y });
+        assert!(ed.left > 0, "horizontal slider drags too");
+    }
+
+    #[test]
+    fn clicking_beside_the_slider_pages() {
+        let mut ed = test_editor(&"x\n".repeat(200), 0);
+        let v = ed.slider_rect(true);
+        ed.handle(Input::Press {
+            x: v.x + v.w / 2,
+            y: v.bottom() + 20,
+            button: Button::Select,
+        });
+        assert_eq!(ed.top, ed.rows());
     }
 
     #[test]
