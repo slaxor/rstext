@@ -1741,6 +1741,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wimp"
+version = "0.1.0"
+source = "git+https://github.com/slaxor/wimp#886b4ba05feeea8a9b46876a42d245f04ab822f6"
+dependencies = [
+ "arboard",
+ "softbuffer",
+ "winit",
+]
+
+[[package]]
 name = "winapi-util"
 version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2002,14 +2012,14 @@ version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "regex",
+ "wimp",
 ]
 
 [[package]]
 name = "zap-gui"
 version = "0.1.0"
 dependencies = [
- "arboard",
- "softbuffer",
+ "wimp",
  "winit",
  "zap",
 ]

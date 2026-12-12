@@ -27,7 +27,10 @@
         pname = "zap";
         version = "0.1.0";
         src = ./.;
-        cargoLock.lockFile = ./Cargo.lock;
+        cargoLock = {
+          lockFile = ./Cargo.lock;
+          outputHashes."wimp-0.1.0" = pkgs.lib.fakeHash;
+        };
         postFixup = ''
           patchelf --add-rpath ${runtimePath} $out/bin/zap
         '';

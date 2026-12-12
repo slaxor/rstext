@@ -1,45 +1,25 @@
-mod input;
-mod resize;
 mod settings;
-#[cfg_attr(not(unix), path = "sway_none.rs")]
-mod sway;
 
 use std::cell::RefCell;
 use std::error::Error;
-use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use input::{Click, map_button, map_key, wheel_lines};
-use resize::{MIN_SIZE, ResizeDrag};
-use settings::{Invocation, integer_scale, invocation, load_config};
-use sway::Sway;
+use settings::{Invocation, invocation, load_config};
+use wimp::frontend::{
+    self, Click, ResizeDrag, Surface, Sway, map_button, map_key, wheel_lines, window_below,
+};
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Fullscreen, ResizeDirection, Window, WindowId};
-use zap::canvas::Canvas;
-use zap::clipboard::{Clipboard, Memory};
+use zap::clipboard::Clipboard;
 use zap::config::Config;
 use zap::editor::{Action, Button, Editor, Input};
-use zap::palette::BLACK;
 
-type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
-
-struct SystemClipboard(arboard::Clipboard);
-
-impl Clipboard for SystemClipboard {
-    fn get(&mut self) -> Option<String> {
-        self.0.get_text().ok()
-    }
-
-    fn set(&mut self, text: String) {
-        if let Err(e) = self.0.set_text(text) {
-            eprintln!("zap: clipboard: {e}");
-        }
-    }
-}
+const APP: &str = "zap";
+const WINDOW_SIZE: (u32, u32) = (640, 480);
 
 /// One open window and the editor view it shows.
 struct Win {
@@ -90,28 +70,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut app = App {
         config,
-        clipboard: system_clipboard(),
+        clipboard: frontend::system_clipboard(),
         pending,
         wins: Vec::new(),
         opened: 0,
         focus_clock: 0,
-        sway: Sway::from_env(),
+        sway: Sway::from_env(APP),
         mods: ModifiersState::empty(),
         last_click: None,
         error: None,
     };
     EventLoop::new()?.run_app(&mut app)?;
     app.error.map_or(Ok(()), Err)
-}
-
-fn system_clipboard() -> Rc<RefCell<dyn Clipboard>> {
-    match arboard::Clipboard::new() {
-        Ok(clipboard) => Rc::new(RefCell::new(SystemClipboard(clipboard))),
-        Err(e) => {
-            eprintln!("zap: no system clipboard ({e}), using a private one");
-            Rc::new(RefCell::new(Memory::default()))
-        }
-    }
 }
 
 impl ApplicationHandler for App {
@@ -130,7 +100,7 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => Input::CloseRequest,
             WindowEvent::RedrawRequested => return self.redraw(event_loop, i),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                win.scale = integer_scale(scale_factor);
+                win.scale = frontend::integer_scale(scale_factor);
                 return;
             }
             WindowEvent::Resized(size) => {
@@ -178,7 +148,7 @@ impl ApplicationHandler for App {
                 if let (true, Some(sway)) = (f, &self.sway)
                     && let Err(e) = sway.mark_focused(win.number)
                 {
-                    eprintln!("zap: {e}");
+                    eprintln!("{APP}: {e}");
                 }
                 Input::Focus(f)
             }
@@ -286,9 +256,9 @@ impl App {
     fn open(&mut self, event_loop: &ActiveEventLoop, mut editor: Editor) {
         editor.set_clipboard(Rc::clone(&self.clipboard));
         let title = editor.title();
-        match create_window(event_loop, &title) {
+        match frontend::create_window(event_loop, APP, &title, WINDOW_SIZE) {
             Ok((window, surface)) => {
-                let scale = integer_scale(window.scale_factor());
+                let scale = frontend::integer_scale(window.scale_factor());
                 self.opened += 1;
                 self.wins.push(Win {
                     number: self.opened,
@@ -343,66 +313,14 @@ impl App {
 
 fn present(win: &mut Win) -> Result<(), Box<dyn Error>> {
     win.editor.sync();
-    let size = win.window.inner_size();
-    let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
-        return Ok(());
-    };
-    win.surface.resize(w, h)?;
-    let mut buffer = win.surface.buffer_mut()?;
-    buffer.fill(BLACK);
-    win.editor.draw(&mut Canvas::scaled(
-        &mut buffer,
-        size.width,
-        size.height,
-        win.scale,
-    ));
-    buffer.present()?;
+    let editor = &win.editor;
+    frontend::present(&win.window, &mut win.surface, win.scale, |canvas| {
+        editor.draw(canvas);
+    })?;
     let title = win.editor.title();
     if title != win.title {
         win.window.set_title(&title);
         win.title = title;
     }
     Ok(())
-}
-
-fn create_window(
-    event_loop: &ActiveEventLoop,
-    title: &str,
-) -> Result<(Rc<Window>, Surface), Box<dyn Error>> {
-    let attrs = Window::default_attributes()
-        .with_title(title)
-        .with_decorations(false)
-        .with_inner_size(LogicalSize::new(640, 480))
-        .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));
-    let window = Rc::new(event_loop.create_window(attrs)?);
-    let context = softbuffer::Context::new(Rc::clone(&window))?;
-    let surface = Surface::new(&context, Rc::clone(&window))?;
-    Ok((window, surface))
-}
-
-/// The window that comes to the front when window `i` goes to the back:
-/// the most recently focused other one. `stamps` are focus times.
-fn window_below(stamps: &[u64], i: usize) -> Option<usize> {
-    (0..stamps.len())
-        .filter(|&j| j != i)
-        .max_by_key(|&j| stamps[j])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::window_below;
-
-    #[test]
-    fn back_brings_up_the_last_focused_window() {
-        let cases: [(&[u64], usize, Option<usize>); 5] = [
-            (&[0], 0, None),
-            (&[0, 3], 0, Some(1)),
-            (&[5, 2, 4], 0, Some(2)),
-            (&[5, 2, 4], 2, Some(0)),
-            (&[0, 0, 0], 1, Some(2)),
-        ];
-        for (stamps, i, want) in cases {
-            assert_eq!(window_below(stamps, i), want, "{stamps:?} back {i}");
-        }
-    }
 }

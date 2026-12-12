@@ -67,7 +67,7 @@ jobs:
           exe="zap"
           if [[ "${TARGET}" == *windows* ]]; then exe="zap.exe"; fi
           mkdir -p "dist/${name}"
-          cp "target/${TARGET}/release/${exe}" README.md LICENSE lib/assets/LICENSE.spleen "dist/${name}/"
+          cp "target/${TARGET}/release/${exe}" README.md LICENSE LICENSE.spleen "dist/${name}/"
           cd dist
           if [[ "${TARGET}" == *windows* ]]; then
             7z a -tzip "${name}.zip" "${name}"

@@ -55,7 +55,7 @@ Configuration
   ~/.config/zap/keys    key bindings, one per line: [s][c]Key COMMAND[:COMMAND]
                         e.g. \"cS SEARCHFORWARD\" or \"scD DELLINE:UP\"
   ~/.config/zap/menus   menus in the syntax of Zap's Menus source files
-  ZAP_SCALE=n           pixel scale, normally taken from the display
+  WIMP_SCALE=n          pixel scale, normally taken from the display
 ";
 
 /// The help text for `config`.
