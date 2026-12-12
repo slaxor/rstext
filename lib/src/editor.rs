@@ -3,7 +3,9 @@
 //! run Zap commands, see [`commands`].
 
 mod commands;
+mod hex;
 mod minibuf;
+mod modes;
 mod popups;
 mod select;
 
@@ -21,7 +23,9 @@ use crate::keymap::{Key, Stroke};
 use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
 use crate::undo::{Edit, History};
 use commands::Recorded;
+use hex::Pane;
 use minibuf::Mini;
+use modes::Mode;
 use popups::Popups;
 
 const TAB: usize = 8;
@@ -130,11 +134,16 @@ pub struct Editor {
     mini: Option<Mini>,
     message: Option<String>,
     last_search: Option<String>,
+    mode: Mode,
+    big_endian: bool,
+    pane: Pane,
+    digit: usize,
 }
 
 impl Editor {
     /// Creates a window showing `bytes`, saved to `path`.
     pub fn new(bytes: Vec<u8>, path: Option<PathBuf>, config: Rc<Config>) -> Self {
+        let binary = bytes.iter().take(8192).any(|b| *b == 0);
         let mut ed = Self {
             config,
             clipboard: Box::new(Memory::default()),
@@ -164,8 +173,15 @@ impl Editor {
             mini: None,
             message: None,
             last_search: None,
+            mode: Mode::Text,
+            big_endian: false,
+            pane: Pane::Hex,
+            digit: 0,
         };
         ed.reindex();
+        if binary {
+            ed.set_mode(Mode::Hex(1));
+        }
         ed
     }
 
@@ -289,6 +305,9 @@ impl Editor {
     }
 
     fn type_char(&mut self, c: char) -> Action {
+        if let Some(h) = self.hex() {
+            return self.hex_type(c, h);
+        }
         let bytes = c.encode_utf8(&mut [0; 4]).as_bytes().to_vec();
         if self.overwrite && self.caret < self.line_end(self.caret_line()) {
             let replaced = self.delete(self.caret..self.next(self.caret));
@@ -316,12 +335,16 @@ impl Editor {
             Some(Part::Left) => self.scroll_cols(-reverse),
             Some(Part::Right) => self.scroll_cols(reverse),
             Some(Part::HWell) => self.page_horizontal(x, reverse),
-            Some(Part::Work) => self.click_text(self.pos_at(x, y), button),
+            Some(Part::Work) => self.click_text(x, y, button),
             Some(Part::Back) | None => Action::None,
         }
     }
 
-    fn click_text(&mut self, pos: usize, button: Button) -> Action {
+    fn click_text(&mut self, x: i32, y: i32, button: Button) -> Action {
+        let pos = self.pos_at(x, y);
+        if let Some(pane) = self.pane_at(x) {
+            self.pane = pane;
+        }
         self.dragging = true;
         if button == Button::Adjust {
             return self.adjust_selection(pos);
@@ -337,9 +360,13 @@ impl Editor {
         }
         self.dragging = false;
         let pos = self.pos_at(x, y);
-        match count {
-            2 => self.select_word_at(pos),
-            3 => self.select_line_at(pos),
+        match (count, self.hex().is_some()) {
+            (2, false) => self.select_word_at(pos),
+            (3, false) => self.select_line_at(pos),
+            (2, true) => self.select(pos..self.next(pos)),
+            (3, true) => self.select(
+                self.row_start(pos)..(self.row_start(pos) + hex::ROW_BYTES).min(self.doc.len()),
+            ),
             _ => Action::None,
         }
     }
@@ -403,7 +430,9 @@ impl Editor {
     }
 
     fn move_to(&mut self, pos: usize) -> Action {
-        self.caret = pos.min(self.doc.len());
+        let pos = pos.min(self.doc.len());
+        self.caret = pos - pos % self.step();
+        self.digit = 0;
         self.goal_col = None;
         self.extend_region();
         self.scroll_to_caret();
@@ -411,6 +440,12 @@ impl Editor {
     }
 
     fn move_lines(&mut self, delta: isize) -> Action {
+        if self.hex().is_some() {
+            return self.move_to(
+                self.caret
+                    .saturating_add_signed(delta * hex::ROW_BYTES as isize),
+            );
+        }
         let line = self.caret_line();
         let goal = self
             .goal_col
@@ -449,7 +484,7 @@ impl Editor {
 
     fn extents(&self) -> (Extent, Extent) {
         let vertical = Extent {
-            total: self.lines.len() as i32,
+            total: self.row_count() as i32,
             visible: self.rows() as i32,
             offset: self.top as i32,
         };
@@ -496,6 +531,20 @@ impl Editor {
     }
 
     fn prev(&self, pos: usize) -> usize {
+        match self.hex() {
+            Some(_) => pos.saturating_sub(self.step()),
+            None => self.text_prev(pos),
+        }
+    }
+
+    fn next(&self, pos: usize) -> usize {
+        match self.hex() {
+            Some(_) => (pos + self.step()).min(self.doc.len()),
+            None => self.text_next(pos),
+        }
+    }
+
+    fn text_prev(&self, pos: usize) -> usize {
         let line = self.line_of(pos);
         let rel = pos - self.lines[line];
         if rel == 0 {
@@ -510,7 +559,7 @@ impl Editor {
                 .map_or(0, |g| g.byte)
     }
 
-    fn next(&self, pos: usize) -> usize {
+    fn text_next(&self, pos: usize) -> usize {
         let line = self.line_of(pos);
         let (rel, len) = (pos - self.lines[line], self.line_len(line));
         if rel >= len {
@@ -539,7 +588,7 @@ impl Editor {
     }
 
     fn gutter(&self) -> i32 {
-        if !self.line_numbers {
+        if !self.line_numbers || self.hex().is_some() {
             return 0;
         }
         let digits = self.lines.len().to_string().len().max(3) as i32;
@@ -559,6 +608,9 @@ impl Editor {
     }
 
     fn widest_visible(&self) -> usize {
+        if let Some(h) = self.hex() {
+            return h.width();
+        }
         (self.top..(self.top + self.rows()).min(self.lines.len()))
             .map(|l| self.glyphs(l).last().map_or(0, |g| g.col + g.width))
             .max()
@@ -566,12 +618,11 @@ impl Editor {
     }
 
     fn clamp_scroll(&mut self) {
-        self.top = self.top.min(self.lines.len().saturating_sub(self.rows()));
+        self.top = self.top.min(self.row_count().saturating_sub(self.rows()));
     }
 
     fn scroll_to_caret(&mut self) {
-        let line = self.caret_line();
-        let col = col_of(&self.glyphs(line), self.caret - self.lines[line]);
+        let (line, col) = (self.row_of(self.caret), self.caret_col());
         let (rows, cols) = (self.rows(), self.cols());
         self.top = self.top.clamp(line.saturating_sub(rows - 1), line);
         self.left = self.left.clamp(col.saturating_sub(cols - 1), col);
@@ -580,6 +631,9 @@ impl Editor {
     fn pos_at(&self, x: i32, y: i32) -> usize {
         let (area, font) = (self.text_rect(), &self.config.font);
         let row = ((y - area.y) / font.height).clamp(0, self.rows() as i32 - 1) as usize;
+        if let Some(h) = self.hex() {
+            return self.hex_pos_at(h, self.top + row, self.col_at(x));
+        }
         let line = (self.top + row).min(self.lines.len() - 1);
         let col = ((x - self.text_x() + font.width / 2) / font.width).max(0) as usize + self.left;
         self.lines[line] + byte_at_col(&self.glyphs(line), col, self.line_len(line))
@@ -587,6 +641,9 @@ impl Editor {
 
     fn draw_text(&self, canvas: &mut Canvas) {
         canvas.fill(self.layout.work_inner(), WHITE);
+        if let Some(h) = self.hex() {
+            return self.draw_hex(canvas, h);
+        }
         let caret_line = self.caret_line();
         for row in 0..self.rows().min(self.lines.len() - self.top) {
             let line = self.top + row;

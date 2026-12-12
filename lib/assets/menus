@@ -5,6 +5,7 @@
 .Zap.Window "Zap"
 	"File..."		SAVE > .File
 	"Selection"		> .Selection
+	"Mode"			> .Mode
 	"Edit"			> .Edit
 	"Display"		> .Display
 	"Misc"			> .Misc
@@ -54,6 +55,15 @@
 	"Copy to caret"		COPYSEL
 	"Move to caret"		MOVESEL
 	"Clear"			CLEARSEL
+
+.Mode "Mode"
+	"Text"			MODEN "Text"
+	"Byte"			MODEN "Byte"
+	"HalfWord"		MODEN "HalfWord"
+	"Word"			MODEN "Word"
+	"DoubleWord"		MODEN "DoubleWord"
+	-
+	"Big endian"		WFORMAT_TOGGLE 17
 
 .Edit "Edit"
 	"Overwrite"		TOGGLEINSERT

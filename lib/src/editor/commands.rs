@@ -3,6 +3,7 @@
 //! shows up shaded in menus.
 
 use super::minibuf::Prompt;
+use super::modes::Mode;
 use super::select::{lower, outdent, strip_trailing, swap_case, upper};
 use super::{Action, Editor, TAB};
 use crate::command::Call;
@@ -18,8 +19,8 @@ const COMMANDS: &[(&str, Handler)] = &[
     ("SRIGHT", |ed, _| ed.move_to(ed.word_right(ed.caret))),
     ("SUP", |ed, _| ed.move_lines(-(ed.rows() as isize))),
     ("SDOWN", |ed, _| ed.move_lines(ed.rows() as isize)),
-    ("CLEFT", |ed, _| ed.move_to(ed.lines[ed.caret_line()])),
-    ("CRIGHT", |ed, _| ed.move_to(ed.line_end(ed.caret_line()))),
+    ("CLEFT", |ed, _| ed.move_to(ed.row_start(ed.caret))),
+    ("CRIGHT", |ed, _| ed.move_to(ed.row_end(ed.caret))),
     ("CUP", |ed, _| ed.move_to(0)),
     ("CDOWN", |ed, _| ed.move_to(ed.doc.len())),
     ("RETURN", return_key),
@@ -68,7 +69,24 @@ const COMMANDS: &[(&str, Handler)] = &[
     ("NEXTMATCH", |ed, _| ed.repeat_search(false)),
     ("LASTMATCH", |ed, _| ed.repeat_search(true)),
     ("REPLACE", |ed, _| ed.open_prompt(Prompt::Replace, "")),
-    ("GOTO", |ed, _| ed.open_prompt(Prompt::Goto, "")),
+    ("GOTO", |ed, _| {
+        let prompt = if ed.hex().is_some() {
+            Prompt::GotoAddress
+        } else {
+            Prompt::Goto
+        };
+        ed.open_prompt(prompt, "")
+    }),
+    ("MODEN", |ed, call| {
+        match call.str().and_then(Mode::by_name) {
+            Some(mode) => ed.set_mode(mode),
+            None => ed.say(format!("No mode {:?}", call.str().unwrap_or_default())),
+        }
+    }),
+    ("WFORMAT_TOGGLE", |ed, call| match call.int() {
+        Some(17) => toggle(&mut ed.big_endian),
+        _ => Action::None,
+    }),
     ("COMMAND", |ed, _| ed.open_prompt(Prompt::Command, "")),
     ("SAVE", |ed, _| {
         let path = ed.path_text();
@@ -148,6 +166,8 @@ impl Editor {
             "TABSASSPACES" => self.tabs_as_spaces,
             "LINENOS" => (call.int().unwrap_or(1) != 0) == self.line_numbers,
             "LEARN" => self.learning.is_some(),
+            "MODEN" => call.str().is_some_and(|name| self.is_mode(name)),
+            "WFORMAT_TOGGLE" => call.int() == Some(17) && self.big_endian,
             _ => false,
         }
     }
@@ -295,6 +315,9 @@ fn count(bytes: &[u8]) -> String {
 }
 
 fn return_key(ed: &mut Editor, _: &Call) -> Action {
+    if ed.hex().is_some() {
+        return Action::None;
+    }
     let indent: Vec<u8> = if ed.auto_indent {
         let start = ed.lines[ed.caret_line()];
         let line = ed.doc.range(start..ed.caret);
@@ -309,6 +332,9 @@ fn return_key(ed: &mut Editor, _: &Call) -> Action {
 }
 
 fn tab_key(ed: &mut Editor, _: &Call) -> Action {
+    if ed.hex().is_some() {
+        return ed.toggle_pane();
+    }
     if !ed.tabs_as_spaces {
         return ed.insert(b"\t");
     }

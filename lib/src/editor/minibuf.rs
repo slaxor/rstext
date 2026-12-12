@@ -19,6 +19,7 @@ pub(super) enum Prompt {
         failing: bool,
     },
     Goto,
+    GotoAddress,
     Replace,
     ReplaceWith(String),
     SaveAs,
@@ -42,6 +43,7 @@ impl Prompt {
             } => "Search backwards: ".into(),
             Prompt::Search { .. } => "Search: ".into(),
             Prompt::Goto => "Goto line: ".into(),
+            Prompt::GotoAddress => "Goto address: ".into(),
             Prompt::Replace => "Replace: ".into(),
             Prompt::ReplaceWith(s) => format!("Replace {s} with: "),
             Prompt::SaveAs => "Save as: ".into(),
@@ -291,6 +293,7 @@ impl Editor {
                 Action::Redraw
             }
             Prompt::Goto => self.goto_line(&text),
+            Prompt::GotoAddress => self.goto_address(&text),
             Prompt::Replace if text.is_empty() => Action::Redraw,
             Prompt::Replace => self.open_prompt(Prompt::ReplaceWith(text), ""),
             Prompt::ReplaceWith(needle) => self.replace_all(&needle, &text),

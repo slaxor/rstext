@@ -86,6 +86,11 @@ cF10		DELETE "LINEEND"
 cF11		LASTMARK
 sF11		TOGGLEMARK
 scG		TOGGLEWIND
+scF1		MODEN "Text"
+scF2		MODEN "Byte"
+scF3		MODEN "Word"
+scF4		MODEN "HalfWord"
+scF5		MODEN "DoubleWord"
 scN		LINENOS 0
 scP		LINENOS 1
 cEscape		COMMAND
