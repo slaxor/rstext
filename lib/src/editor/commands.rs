@@ -191,6 +191,16 @@ pub(super) const COMMANDS: &[Command] = &[
         |ed, _| ed.start_search(true),
     ),
     cmd(
+        "SEARCHREGEX",
+        "Toggle regular expressions in search and replace",
+        |ed, _| toggle(&mut ed.regex_search),
+    ),
+    cmd(
+        "SEARCHCASE",
+        "Toggle case sensitive search and replace",
+        |ed, _| toggle(&mut ed.case_sensitive),
+    ),
+    cmd(
         "NEXTMATCH",
         "Find the next match of the last search",
         |ed, _| ed.repeat_search(false),
@@ -202,7 +212,7 @@ pub(super) const COMMANDS: &[Command] = &[
     ),
     cmd(
         "REPLACE",
-        "Replace text from the caret to the end of the file",
+        "Replace from the caret on, asking at each match",
         |ed, _| ed.open_prompt(Prompt::Replace, ""),
     ),
     cmd(
@@ -309,7 +319,21 @@ pub(super) const COMMANDS: &[Command] = &[
         ed.jump_mark(false)
     }),
     cmd("LEARN", "Start or stop recording keys", |ed, _| ed.learn()),
-    cmd("EXECUTE", "Replay the recorded keys", |ed, _| ed.execute()),
+    cmd(
+        "EXECUTE",
+        "Replay the recorded keys (while recording: stop)",
+        |ed, _| ed.execute(),
+    ),
+    cmd(
+        "BINDTOKEY",
+        "Bind the recorded keys to the next key pressed",
+        |ed, _| ed.bind_to_key(),
+    ),
+    cmd(
+        "UNIVERSALARG",
+        "Repeat the next key: type a count, then the key",
+        |ed, _| ed.start_repeat(),
+    ),
     cmd("WC", "Count words, lines and bytes", |ed, _| {
         let all = ed.all_bytes();
         ed.say(count(&all))
@@ -326,13 +350,6 @@ pub(super) const COMMANDS: &[Command] = &[
         },
     ),
 ];
-
-/// A key press recorded by LEARN.
-#[derive(Clone, Debug)]
-pub(super) enum Recorded {
-    Calls(Vec<Call>),
-    Char(char),
-}
 
 /// The command called `name`, if the editor implements it.
 pub(super) fn find(name: &str) -> Option<&'static Command> {
@@ -368,45 +385,12 @@ impl Editor {
             "TABSASSPACES" => self.tabs_as_spaces,
             "LINENOS" => (call.int().unwrap_or(1) != 0) == self.line_numbers,
             "LEARN" => self.learning.is_some(),
+            "SEARCHREGEX" => self.regex_search,
+            "SEARCHCASE" => self.case_sensitive,
             "MODEN" => call.str().is_some_and(|name| self.is_mode(name)),
             "WFORMAT_TOGGLE" => call.int() == Some(17) && self.big_endian,
             _ => false,
         }
-    }
-
-    /// Appends a key press to the macro being learned, if any.
-    pub(super) fn record(&mut self, key: Recorded) {
-        let control = matches!(&key, Recorded::Calls(calls) if calls.iter().any(|c| c.name == "LEARN" || c.name == "EXECUTE"));
-        if let (Some(keys), false) = (&mut self.learning, control) {
-            keys.push(key);
-        }
-    }
-
-    fn learn(&mut self) -> Action {
-        match self.learning.take() {
-            Some(keys) => {
-                let n = keys.len();
-                self.learned = keys;
-                self.say(format!("Learned {n} keys, EXECUTE replays them"))
-            }
-            None => {
-                self.learning = Some(Vec::new());
-                Action::Redraw
-            }
-        }
-    }
-
-    fn execute(&mut self) -> Action {
-        if self.learning.is_some() {
-            return self.say("Still learning, LEARN first to stop");
-        }
-        let keys = self.learned.clone();
-        keys.iter().fold(Action::None, |acc, key| {
-            acc.and(match key {
-                Recorded::Calls(calls) => self.run(calls),
-                Recorded::Char(c) => self.type_char(*c),
-            })
-        })
     }
 
     fn toggle_mark(&mut self) -> Action {

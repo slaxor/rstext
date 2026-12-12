@@ -5,9 +5,11 @@
 mod commands;
 mod help;
 mod hex;
+mod macros;
 mod minibuf;
 mod modes;
 mod popups;
+mod search;
 mod select;
 
 use std::cell::RefCell;
@@ -21,10 +23,9 @@ use crate::clipboard::{Clipboard, Memory};
 use crate::config::Config;
 use crate::document::Document;
 use crate::furniture::{self, Extent, Furniture, Layout, Part};
-use crate::keymap::{Key, Stroke};
+use crate::keymap::{Key, Keypress, Stroke};
 use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
 use crate::undo::Edit;
-use commands::Recorded;
 use hex::Pane;
 use minibuf::Mini;
 use modes::Mode;
@@ -136,12 +137,16 @@ pub struct Editor {
     line_numbers: bool,
     auto_indent: bool,
     tabs_as_spaces: bool,
-    learning: Option<Vec<Recorded>>,
-    learned: Vec<Recorded>,
+    learning: Option<Vec<Keypress>>,
+    binding_key: bool,
+    repeat: Option<usize>,
+    replaying: u8,
     popups: Popups,
     mini: Option<Mini>,
     message: Option<String>,
     last_search: Option<String>,
+    regex_search: bool,
+    case_sensitive: bool,
     mode: Mode,
     big_endian: bool,
     pane: Pane,
@@ -181,11 +186,15 @@ impl Editor {
             auto_indent: true,
             tabs_as_spaces: false,
             learning: None,
-            learned: Vec::new(),
+            binding_key: false,
+            repeat: None,
+            replaying: 0,
             popups: Popups::default(),
             mini: None,
             message: None,
             last_search: None,
+            regex_search: false,
+            case_sensitive: false,
             mode: Mode::Text,
             big_endian: false,
             pane: Pane::Hex,
@@ -276,6 +285,7 @@ impl Editor {
     /// Handles one input event.
     pub fn handle(&mut self, input: Input) -> Action {
         self.sync();
+        self.record(input);
         let had_message =
             matches!(input, Input::Char(_) | Input::Key(_)) && self.message.take().is_some();
         let action = self.dispatch(input);
@@ -305,13 +315,22 @@ impl Editor {
     }
 
     fn dispatch(&mut self, input: Input) -> Action {
+        match self.repeat.take() {
+            Some(n) if matches!(input, Input::Char(_) | Input::Key(_)) => {
+                (0..n).fold(Action::None, |acc, _| acc.and(self.dispatch_once(input)))
+            }
+            pending => {
+                self.repeat = pending;
+                self.dispatch_once(input)
+            }
+        }
+    }
+
+    fn dispatch_once(&mut self, input: Input) -> Action {
         match input {
             Input::Char(_) if self.popups.is_open() => Action::None,
             Input::Char(c) if self.mini.is_some() => self.mini_char(c),
-            Input::Char(c) => {
-                self.record(Recorded::Char(c));
-                self.type_char(c)
-            }
+            Input::Char(c) => self.type_char(c),
             Input::Key(stroke) => self.key(stroke),
             Input::Press { x, y, button } => self.press(x, y, button),
             Input::Repeat { x, y, count } => self.multi_click(x, y, count),
@@ -346,15 +365,19 @@ impl Editor {
             self.popups.close();
             return Action::Redraw;
         }
+        if self.binding_key {
+            return self.finish_binding(stroke);
+        }
         if self.mini.is_some() {
             return self.mini_key(stroke);
         }
+        let bound = self.config.macros.borrow().bound.get(&stroke).cloned();
+        if let Some(keys) = bound {
+            return self.replay(&keys);
+        }
         let config = Rc::clone(&self.config);
         match config.keys.get(&stroke) {
-            Some(calls) => {
-                self.record(Recorded::Calls(calls.to_vec()));
-                self.run(calls)
-            }
+            Some(calls) => self.run(calls),
             None => self.say(format!("{stroke} is not bound; ^H shows all keys")),
         }
     }

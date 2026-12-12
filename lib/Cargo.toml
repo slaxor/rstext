@@ -5,5 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+fancy-regex = { version = "0.21.0", default-features = false, features = ["std"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
 
 [dev-dependencies]

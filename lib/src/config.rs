@@ -1,7 +1,9 @@
 //! Everything windows share: font, key bindings and menu definitions.
 
+use std::cell::RefCell;
+
 use crate::font::Font;
-use crate::keymap::{Keymap, KeymapError};
+use crate::keymap::{Keymap, KeymapError, Macros};
 use crate::menus::{MenuSet, MenusError};
 
 /// Bundled keys source, overridable by the user.
@@ -14,6 +16,8 @@ pub struct Config {
     pub font: Font,
     pub keys: Keymap,
     pub menus: MenuSet,
+    /// Learned and bound key sequences of this session.
+    pub macros: RefCell<Macros>,
 }
 
 /// A configuration source that failed to parse.
@@ -46,6 +50,7 @@ impl Config {
             font: Font::spleen(),
             keys: Keymap::parse(keys).map_err(ConfigError::Keys)?,
             menus: MenuSet::parse(menus, &[]).map_err(ConfigError::Menus)?,
+            macros: RefCell::default(),
         })
     }
 }

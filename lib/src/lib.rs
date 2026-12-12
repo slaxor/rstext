@@ -16,4 +16,5 @@ pub mod keymap;
 pub mod menu;
 pub mod menus;
 pub mod palette;
+pub mod pattern;
 pub mod undo;

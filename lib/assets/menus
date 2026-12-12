@@ -121,7 +121,12 @@
 	"Next match"		NEXTMATCH
 	"Last match"		LASTMATCH
 	"Replace..."		REPLACE
+	-
+	"Regular expressions"	SEARCHREGEX
+	"Case sensitive"	SEARCHCASE
 
 .Learn "Learn"
 	"Learn"			LEARN
 	"Execute"		EXECUTE
+	"Bind to key"		BINDTOKEY
+	"Repeat next key..."	UNIVERSALARG

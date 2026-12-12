@@ -1,11 +1,11 @@
 //! Zap's minibuffer: a prompt line at the bottom of the window for
-//! incremental search, replace, goto, filenames, commands and questions.
+//! search, replace, goto, filenames, commands, counts and questions.
 //! The same line shows messages until the next key press.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use super::{Action, Editor};
+use super::{Action, Editor, Input};
 use crate::canvas::{Canvas, Rect};
 use crate::command;
 use crate::keymap::{Key, Stroke};
@@ -17,44 +17,31 @@ pub(super) enum Prompt {
         origin: usize,
         backwards: bool,
         failing: bool,
+        bad: bool,
     },
     Goto,
     GotoAddress,
     Replace,
     ReplaceWith(String),
+    /// Interactive replace, stopped at the match `at`.
+    Query {
+        needle: String,
+        with: String,
+        at: Range<usize>,
+        count: usize,
+    },
     SaveAs,
     SaveSelection,
     InsertFile,
     FindFile,
     Command,
     ConfirmClose,
+    Repeat,
 }
 
 pub(super) struct Mini {
-    prompt: Prompt,
-    text: String,
-}
-
-impl Prompt {
-    fn label(&self) -> String {
-        match self {
-            Prompt::Search { failing: true, .. } => "Failing search: ".into(),
-            Prompt::Search {
-                backwards: true, ..
-            } => "Search backwards: ".into(),
-            Prompt::Search { .. } => "Search: ".into(),
-            Prompt::Goto => "Goto line: ".into(),
-            Prompt::GotoAddress => "Goto address: ".into(),
-            Prompt::Replace => "Replace: ".into(),
-            Prompt::ReplaceWith(s) => format!("Replace {s} with: "),
-            Prompt::SaveAs => "Save as: ".into(),
-            Prompt::SaveSelection => "Save selection as: ".into(),
-            Prompt::InsertFile => "Insert file: ".into(),
-            Prompt::FindFile => "Open file: ".into(),
-            Prompt::Command => "Command: ".into(),
-            Prompt::ConfirmClose => "File modified, discard changes? (y/n) ".into(),
-        }
-    }
+    pub(super) prompt: Prompt,
+    pub(super) text: String,
 }
 
 impl Editor {
@@ -67,17 +54,6 @@ impl Editor {
         Action::Redraw
     }
 
-    pub(super) fn start_search(&mut self, backwards: bool) -> Action {
-        self.open_prompt(
-            Prompt::Search {
-                origin: self.caret,
-                backwards,
-                failing: false,
-            },
-            "",
-        )
-    }
-
     pub(super) fn say(&mut self, msg: impl Into<String>) -> Action {
         self.message = Some(msg.into());
         Action::Redraw
@@ -87,19 +63,36 @@ impl Editor {
         let Some(mini) = &mut self.mini else {
             return Action::None;
         };
-        if let Prompt::ConfirmClose = mini.prompt {
-            self.mini = None;
-            return if c.eq_ignore_ascii_case(&'y') {
-                Action::Close
-            } else {
-                Action::Redraw
-            };
+        match mini.prompt {
+            Prompt::ConfirmClose => {
+                self.mini = None;
+                if c.eq_ignore_ascii_case(&'y') {
+                    Action::Close
+                } else {
+                    Action::Redraw
+                }
+            }
+            Prompt::Query { .. } => self.query_key(c),
+            Prompt::Repeat if !c.is_ascii_digit() => {
+                let digits = std::mem::take(&mut mini.text);
+                self.mini = None;
+                self.finish_repeat(&digits, Some(Input::Char(c)))
+            }
+            _ => {
+                mini.text.push(c);
+                self.mini_changed()
+            }
         }
-        mini.text.push(c);
-        self.mini_changed()
     }
 
     pub(super) fn mini_key(&mut self, stroke: Stroke) -> Action {
+        let repeating = matches!(
+            self.mini,
+            Some(Mini {
+                prompt: Prompt::Repeat,
+                ..
+            })
+        );
         match stroke.key {
             Key::Escape => self.mini_cancel(),
             Key::Return => self.mini_accept(),
@@ -109,18 +102,12 @@ impl Editor {
                 }
                 self.mini_changed()
             }
+            _ if repeating => {
+                let digits = self.mini.take().map(|m| m.text).unwrap_or_default();
+                self.finish_repeat(&digits, Some(Input::Key(stroke)))
+            }
             _ if self.searching() => self.search_key(stroke),
             _ => Action::None,
-        }
-    }
-
-    pub(super) fn repeat_search(&mut self, backwards: bool) -> Action {
-        let Some(needle) = self.last_search.clone() else {
-            return self.say("No previous search");
-        };
-        match self.find(&needle, self.search_from(backwards), backwards) {
-            Some(at) => self.show_match(at, needle.len()),
-            None => self.say(format!("{needle} not found")),
         }
     }
 
@@ -147,12 +134,19 @@ impl Editor {
         if !self.bar_visible() {
             return;
         }
-        let text = match (&self.mini, &self.message, &self.learning) {
-            (Some(mini), _, _) => format!("{}{}", mini.prompt.label(), mini.text),
-            (None, Some(msg), _) => msg.clone(),
-            (None, None, _) => "Learning: keys are being recorded, LEARN again to stop".into(),
+        let text = match (&self.mini, &self.message) {
+            (Some(mini), _) => format!("{}{}", self.label(&mini.prompt), mini.text),
+            (None, Some(msg)) => msg.clone(),
+            (None, None) => "Learning: keys are being recorded, ^L again to stop".into(),
         };
-        self.draw_bar_line(canvas, &text, self.mini.is_some());
+        let typing = !matches!(
+            self.mini,
+            None | Some(Mini {
+                prompt: Prompt::Query { .. },
+                ..
+            })
+        );
+        self.draw_bar_line(canvas, &text, typing);
     }
 
     /// Draws `text` in the bottom line, with a text caret after it if asked.
@@ -173,7 +167,33 @@ impl Editor {
         }
     }
 
-    fn searching(&self) -> bool {
+    fn label(&self, prompt: &Prompt) -> String {
+        let regex = if self.regex_search { " regex" } else { "" };
+        match prompt {
+            Prompt::Search { bad: true, .. } => format!("Incomplete{regex} pattern: "),
+            Prompt::Search { failing: true, .. } => format!("Failing{regex} search: "),
+            Prompt::Search {
+                backwards: true, ..
+            } => format!("Search{regex} backwards: "),
+            Prompt::Search { .. } => format!("Search{regex}: "),
+            Prompt::Goto => "Goto line: ".into(),
+            Prompt::GotoAddress => "Goto address: ".into(),
+            Prompt::Replace => format!("Replace{regex}: "),
+            Prompt::ReplaceWith(s) => format!("Replace {s} with: "),
+            Prompt::Query { count, .. } => {
+                format!("Replace this? y: yes  n: no  l: last  a: all  q: quit   ({count} done)")
+            }
+            Prompt::SaveAs => "Save as: ".into(),
+            Prompt::SaveSelection => "Save selection as: ".into(),
+            Prompt::InsertFile => "Insert file: ".into(),
+            Prompt::FindFile => "Open file: ".into(),
+            Prompt::Command => "Command: ".into(),
+            Prompt::ConfirmClose => "File modified, discard changes? (y/n) ".into(),
+            Prompt::Repeat => "Repeat count, then the key: ".into(),
+        }
+    }
+
+    pub(super) fn searching(&self) -> bool {
         matches!(
             self.mini,
             Some(Mini {
@@ -183,111 +203,25 @@ impl Editor {
         )
     }
 
-    fn search_key(&mut self, stroke: Stroke) -> Action {
-        let config = Rc::clone(&self.config);
-        let repeat = match config
-            .keys
-            .get(&stroke)
-            .and_then(|calls| calls.first())
-            .map(|c| c.name.as_str())
-        {
-            Some("SEARCHFORWARD" | "SEARCHBUF" | "NEXTMATCH") => Some(false),
-            Some("SEARCHBACK" | "LASTMATCH") => Some(true),
-            _ => None,
-        };
-        match repeat {
-            Some(backwards) => self.search_again(backwards),
-            None => {
-                let accepted = self.mini_accept();
-                accepted.and(self.key(stroke))
-            }
-        }
-    }
-
     fn mini_changed(&mut self) -> Action {
-        if let Some(Mini {
-            prompt: Prompt::Search {
-                origin, backwards, ..
-            },
-            text,
-        }) = &self.mini
-        {
-            let (needle, origin, backwards) = (text.clone(), *origin, *backwards);
-            if needle.is_empty() {
-                self.caret = origin;
-                self.sel = None;
-                self.set_failing(false);
-                return Action::Redraw;
-            }
-            let found = self.find(&needle, origin, backwards);
-            self.set_failing(found.is_none());
-            if let Some(at) = found {
-                return self.show_match(at, needle.len());
-            }
+        if self.searching() {
+            return self.search_incremental();
         }
         Action::Redraw
-    }
-
-    fn search_again(&mut self, backwards: bool) -> Action {
-        let Some(Mini { text, .. }) = &self.mini else {
-            return Action::None;
-        };
-        let needle = if text.is_empty() {
-            self.last_search.clone().unwrap_or_default()
-        } else {
-            text.clone()
-        };
-        if needle.is_empty() {
-            return Action::None;
-        }
-        if let Some(mini) = &mut self.mini {
-            mini.text = needle.clone();
-            if let Prompt::Search { backwards: b, .. } = &mut mini.prompt {
-                *b = backwards;
-            }
-        }
-        let found = self.find(&needle, self.search_from(backwards), backwards);
-        self.set_failing(found.is_none());
-        found.map_or(Action::Redraw, |at| self.show_match(at, needle.len()))
-    }
-
-    fn search_from(&self, backwards: bool) -> usize {
-        if backwards {
-            self.caret
-        } else {
-            self.caret + 1
-        }
-    }
-
-    fn set_failing(&mut self, value: bool) {
-        if let Some(Mini {
-            prompt: Prompt::Search { failing, .. },
-            ..
-        }) = &mut self.mini
-        {
-            *failing = value;
-        }
-    }
-
-    fn show_match(&mut self, at: usize, len: usize) -> Action {
-        self.anchor = None;
-        self.move_to(at);
-        self.select(at..at + len)
     }
 
     fn mini_cancel(&mut self) -> Action {
-        if let Some(Mini {
-            prompt: Prompt::Search { origin, .. },
-            ..
-        }) = self.mini.take()
-        {
-            self.sel = None;
-            return self.move_to(origin);
+        match self.mini.take().map(|m| m.prompt) {
+            Some(Prompt::Search { origin, .. }) => {
+                self.sel = None;
+                self.move_to(origin)
+            }
+            Some(Prompt::Query { count, .. }) => self.say(format!("Replaced {count}")),
+            _ => Action::Redraw,
         }
-        Action::Redraw
     }
 
-    fn mini_accept(&mut self) -> Action {
+    pub(super) fn mini_accept(&mut self) -> Action {
         let Some(Mini { prompt, text }) = self.mini.take() else {
             return Action::None;
         };
@@ -302,7 +236,8 @@ impl Editor {
             Prompt::GotoAddress => self.goto_address(&text),
             Prompt::Replace if text.is_empty() => Action::Redraw,
             Prompt::Replace => self.open_prompt(Prompt::ReplaceWith(text), ""),
-            Prompt::ReplaceWith(needle) => self.replace_all(&needle, &text),
+            Prompt::ReplaceWith(needle) => self.start_query(needle, text),
+            Prompt::Query { count, .. } => self.say(format!("Replaced {count}")),
             Prompt::SaveAs => {
                 self.doc.borrow_mut().path = Some(expand(&text));
                 self.save()
@@ -316,6 +251,7 @@ impl Editor {
                 Err(e) => self.say(e.to_string()),
             },
             Prompt::ConfirmClose => Action::Redraw,
+            Prompt::Repeat => self.finish_repeat(&text, None),
         }
     }
 
@@ -324,18 +260,6 @@ impl Editor {
             Ok(n) if n > 0 => self.move_to(self.line_start((n - 1).min(self.line_count() - 1))),
             _ => self.say(format!("{text:?} is not a line number")),
         }
-    }
-
-    fn replace_all(&mut self, needle: &str, with: &str) -> Action {
-        let tail = self.bytes(self.caret..self.len());
-        let (new, count) = replace_bytes(&tail, needle.as_bytes(), with.as_bytes());
-        if count == 0 {
-            return self.say(format!("{needle} not found"));
-        }
-        let caret = self.caret;
-        let action = self.replace(caret..self.len(), new);
-        self.caret = caret;
-        action.and(self.say(format!("Replaced {count} occurrences")))
     }
 
     fn save_selection(&mut self, path: &Path) -> Action {
@@ -355,39 +279,6 @@ impl Editor {
             Err(e) => self.say(format!("{}: {e}", path.display())),
         }
     }
-
-    fn find(&self, needle: &str, from: usize, backwards: bool) -> Option<usize> {
-        let (hay, n) = (self.all_bytes(), needle.as_bytes());
-        if n.is_empty() || n.len() > hay.len() {
-            return None;
-        }
-        let last = hay.len() - n.len();
-        let hit = |i: &usize| hay[*i..*i + n.len()].eq_ignore_ascii_case(n);
-        let split = from.min(last + 1);
-        if backwards {
-            (0..split)
-                .rev()
-                .find(hit)
-                .or_else(|| (split..=last).rev().find(hit))
-        } else {
-            (split..=last).find(hit).or_else(|| (0..split).find(hit))
-        }
-    }
-}
-
-fn replace_bytes(hay: &[u8], needle: &[u8], with: &[u8]) -> (Vec<u8>, usize) {
-    let (mut out, mut count, mut i) = (Vec::with_capacity(hay.len()), 0, 0);
-    while i < hay.len() {
-        if hay[i..].starts_with(needle) {
-            out.extend_from_slice(with);
-            i += needle.len();
-            count += 1;
-        } else {
-            out.push(hay[i]);
-            i += 1;
-        }
-    }
-    (out, count)
 }
 
 fn expand(text: &str) -> PathBuf {
@@ -400,7 +291,7 @@ fn expand(text: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Input, run_str, test_editor};
+    use super::super::{run_str, test_editor};
     use super::*;
 
     fn typing(s: &str) -> Vec<Input> {
@@ -411,82 +302,10 @@ mod tests {
         Input::Key(Stroke::plain(k))
     }
 
-    fn ctrl(c: char) -> Input {
-        Input::Key(Stroke {
-            key: Key::Char(c),
-            shift: false,
-            ctrl: true,
-        })
-    }
-
     fn feed(ed: &mut Editor, inputs: Vec<Input>) {
         inputs.into_iter().for_each(|i| {
             ed.handle(i);
         });
-    }
-
-    #[test]
-    fn incremental_search() {
-        let mut ed = test_editor("Foo bar foo baz foo", 0);
-        let steps = [
-            (vec![ctrl('s')], 0, None),
-            (typing("foo"), 0, Some(0..3)),
-            (vec![ctrl('s')], 8, Some(8..11)),
-            (vec![ctrl('s')], 16, Some(16..19)),
-            (vec![ctrl('s')], 0, Some(0..3)),
-            (vec![ctrl('r')], 16, Some(16..19)),
-            (vec![key(Key::Escape)], 0, None),
-        ];
-        for (i, (inputs, want_caret, want_sel)) in steps.into_iter().enumerate() {
-            feed(&mut ed, inputs);
-            assert_eq!(
-                (ed.caret, ed.sel.clone()),
-                (want_caret, want_sel),
-                "step {i}"
-            );
-        }
-    }
-
-    #[test]
-    fn search_ignores_ascii_case() {
-        let mut ed = test_editor("Foo bar foo", 5);
-        feed(&mut ed, vec![ctrl('s')]);
-        feed(&mut ed, typing("FOO"));
-        assert_eq!(ed.sel, Some(8..11));
-    }
-
-    #[test]
-    fn search_accepts_on_other_keys_and_remembers() {
-        let mut ed = test_editor("one two two", 0);
-        feed(&mut ed, vec![ctrl('s')]);
-        feed(&mut ed, typing("two"));
-        feed(&mut ed, vec![key(Key::Right)]);
-        assert!(ed.mini.is_none(), "cursor key accepts the search");
-        assert_eq!(ed.caret, 5, "and then moves");
-        run_str(&mut ed, "NEXTMATCH");
-        assert_eq!(ed.sel, Some(8..11));
-    }
-
-    #[test]
-    fn failing_search_is_flagged() {
-        let mut ed = test_editor("abc", 0);
-        feed(&mut ed, vec![ctrl('s')]);
-        feed(&mut ed, typing("zz"));
-        assert!(matches!(
-            &ed.mini,
-            Some(Mini {
-                prompt: Prompt::Search { failing: true, .. },
-                ..
-            })
-        ));
-        feed(&mut ed, vec![key(Key::Backspace), key(Key::Backspace)]);
-        assert!(matches!(
-            &ed.mini,
-            Some(Mini {
-                prompt: Prompt::Search { failing: false, .. },
-                ..
-            })
-        ));
     }
 
     #[test]
@@ -495,14 +314,6 @@ mod tests {
             ("a\nb\nc\nd", 0, "GOTO", "3", "a\nb\nc\nd", 4),
             ("a\nb", 0, "GOTO", "99", "a\nb", 2),
             ("a\nb", 0, "GOTO", "x", "a\nb", 0),
-            (
-                "cat cat dog cat",
-                4,
-                "REPLACE",
-                "cat\nbird",
-                "cat bird dog bird",
-                4,
-            ),
             ("abc", 0, "COMMAND", "CDOWN:CHAR 33", "abc!", 4),
         ];
         for (text, caret, src, answers, want, want_caret) in cases {
@@ -512,11 +323,8 @@ mod tests {
                 feed(&mut ed, typing(answer));
                 feed(&mut ed, vec![key(Key::Return)]);
             }
-            assert_eq!(
-                (String::from_utf8_lossy(&ed.text()).as_ref(), ed.caret),
-                (want, want_caret),
-                "{src} {answers:?}"
-            );
+            let got = (String::from_utf8_lossy(&ed.text()).into_owned(), ed.caret);
+            assert_eq!(got, (want.to_string(), want_caret), "{src} {answers:?}");
             assert!(ed.mini.is_none());
         }
     }
@@ -543,19 +351,34 @@ mod tests {
     }
 
     #[test]
-    fn replace_counts() {
+    fn labels() {
+        let ed = test_editor("", 0);
+        let search = |backwards, failing, bad| Prompt::Search {
+            origin: 0,
+            backwards,
+            failing,
+            bad,
+        };
         let cases = [
-            ("aXbXc", "X", "--", "a--b--c", 2),
-            ("abc", "z", "y", "abc", 0),
-            ("aaa", "aa", "b", "ba", 1),
+            (search(false, false, false), "Search: "),
+            (search(true, false, false), "Search backwards: "),
+            (search(false, true, false), "Failing search: "),
+            (Prompt::Replace, "Replace: "),
+            (Prompt::ReplaceWith("a".into()), "Replace a with: "),
         ];
-        for (hay, needle, with, want, n) in cases {
-            let (out, count) = replace_bytes(hay.as_bytes(), needle.as_bytes(), with.as_bytes());
-            assert_eq!(
-                (String::from_utf8_lossy(&out).as_ref(), count),
-                (want, n),
-                "{hay} {needle}->{with}"
-            );
+        for (prompt, want) in cases {
+            assert_eq!(ed.label(&prompt), want);
+        }
+        let mut ed = test_editor("", 0);
+        ed.regex_search = true;
+        let cases = [
+            (search(false, false, false), "Search regex: "),
+            (search(true, false, false), "Search regex backwards: "),
+            (search(false, false, true), "Incomplete regex pattern: "),
+            (Prompt::Replace, "Replace regex: "),
+        ];
+        for (prompt, want) in cases {
+            assert_eq!(ed.label(&prompt), want);
         }
     }
 

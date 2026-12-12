@@ -31,6 +31,23 @@ Modes (Mode menu)
 Windows
   Several windows can show the same file; edits show up in all of them.
   The file is only asked about when its last window closes.
+
+Search and replace (Search menu)
+  ^S / ^R search incrementally; press them again for the next or previous
+  match, Escape returns to where you started. Searches ignore case unless
+  \"Case sensitive\" is ticked.
+  With \"Regular expressions\" ticked, patterns use Rust regex syntax:
+    . \\d \\w \\s  [a-z]  a|b  (group)  (?P<name>group)  * + ? {n,m}
+    *? lazy   ^ $ line start and end   \\b word boundary
+    \\1 back-reference, (?=..) (?<=..) look-around (UTF-8 text only)
+  The replacement may use $1, ${name} or \\1 for groups, \\n and \\t.
+  Replace (↑F4) stops at each match: y replace, n skip, l replace and stop,
+  a replace all the rest (one undo step), q or Escape stop.
+
+Learned keys
+  ^L starts and stops learning, F1 replays (and also stops learning).
+  ^F8 then a key binds the learned keys to that key for this session.
+  ^U, a count, then a key repeats the key: ^U 80 - draws a line.
 ";
 
 const OUTRO: &str = "

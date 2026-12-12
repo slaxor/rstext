@@ -160,6 +160,22 @@ impl fmt::Display for Stroke {
     }
 }
 
+/// A key press as LEARN records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keypress {
+    Stroke(Stroke),
+    Char(char),
+}
+
+/// Learned key sequences, shared by all windows for the session.
+#[derive(Debug, Default)]
+pub struct Macros {
+    /// The last sequence learned with LEARN, replayed by EXECUTE.
+    pub learned: Vec<Keypress>,
+    /// Keys bound to learned sequences with BINDTOKEY.
+    pub bound: HashMap<Stroke, Vec<Keypress>>,
+}
+
 /// A parse error with its 1-based line number.
 #[derive(Debug, PartialEq, Eq)]
 pub struct KeymapError {
