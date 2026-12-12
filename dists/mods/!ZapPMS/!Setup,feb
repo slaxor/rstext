@@ -1,0 +1,4 @@
+| !Setup file for ZapPMS
+
+Set ZapPMS$Dir <Obey$Dir>
+Set ZapPMS$Path ZapUser:Modules.PMS.,<ZapPMS$Dir>.<Zap$Country>.,<ZapPMS$Dir>.UK.,<ZapPMS$Dir>.

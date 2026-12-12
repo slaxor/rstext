@@ -1,0 +1,27 @@
+; Buttons header
+; $Id: buttons,fff,v 1.6 2008/05/05 22:02:03 james Exp $
+
+; module workspace
+		 ^	0
+mode_blocks	 #	4				; array of mode resource blocks
+mode_blocklen	 #	4				; length of above
+buttons_blocks	 #	4				; array of open button bars
+buttons_blocklen #      4				; length of above
+menu		 #	4				; menu for BUTTONS command
+numvars		 *	@
+
+; w_info bits owned by Buttons implementations
+winfo_buttons_on	*	1<<12			; buttons bars enabled
+winfo_buttons_persist	*	1<<13			; buttons bars enabled
+
+; Macro to add a new command into the table
+		MACRO
+$la		FNcom	$a,$b
+$la		=	"$a",0				; command name
+		ALIGN
+		&	$b				; offset to code
+		MEND
+
+
+
+ END

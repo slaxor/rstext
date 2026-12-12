@@ -1,0 +1,40 @@
+; Standard ZapBasic header file
+; If this one changes then they all have to be recompiled!
+; $Id: ZapTWHdr,fff,v 1.2 2004/01/03 18:53:19 christian Exp $
+
+ GBLS |zap$|
+ GBLS |zapdir$|
+|zap$| SETS "Zap"			; Zap or ZapX assembley
+|zapdir$| SETS "<":CC:|zap$|:CC:"$Dir>" ; Application directory
+
+ENUM			* &48480	; base error number
+
+; get headers - some of which use the above variables
+
+ GET <ZapSource$Dir>.h.System
+ GET <ZapSource$Dir>.h.ZapLibrary
+ GET <ZapSource$Dir>.h.Macros
+ GET <ZapSource$Dir>.h.ZapConsts
+ GET h.ZapTWVars
+
+
+; load options word (uses R11 workspave not R12)
+
+	MACRO
+$la	FNLDR $a,$b,$cc
+$la	LDR$cc $a,[R11,#$b]
+	MEND
+
+; save options word
+
+	MACRO
+$la	FNSTR $a,$b,$cc
+$la	STR$cc $a,[R11,#$b]
+	MEND
+
+
+; default area assignment
+
+ AREA |Assembler|,READONLY,CODE
+
+ END

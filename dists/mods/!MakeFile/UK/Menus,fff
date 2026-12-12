@@ -1,0 +1,11 @@
+| Number of valid menu handles
+
+01
+
+| MakeFile menu
+
+00 "MakeFile" 9
+   "Match   " MAKEFILE_FLAGSTOGGLE 26
+   "Complete" MAKEFILE_FLAGSTOGGLE 25
+
+

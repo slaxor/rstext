@@ -1,0 +1,15 @@
+| Number of valid menu handles
+
+01
+
+| ZapScheme menu
+00 "Scheme" 9
+   "Beautify" SCHEME_FLAGSTOGGLE 27
+   "lower   " SCHEME_FLAGSTOGGLE &D516
+   "UPPER   " SCHEME_FLAGSTOGGLE &D615
+   "Chars   " SCHEME_FLAGSTOGGLE 26
+   "Complete" SCHEME_FLAGSTOGGLE 23
+   "{ ... } " SCHEME_FLAGSTOGGLE 25
+   "( ... ) " SCHEME_FLAGSTOGGLE 24
+
+

@@ -1,0 +1,3 @@
+| !Setup file for ZapPS
+
+Set ZapPS$Path ZapUser:Modules.PS.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.

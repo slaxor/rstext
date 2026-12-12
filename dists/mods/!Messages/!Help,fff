@@ -1,0 +1,52 @@
+
+        ZapMsg - A syntax colouring mode for Messages files
+        ===================================================
+
+Features
+--------
+
+This module provides syntax colouring for Messages files. These are files
+used by RISC OS to provide support for internationalisation.
+
+It colours GSTrans sequences like <Obey$Dir>, |G and <255>.
+
+It also supports Zap spell and avoids quering users about the spelling of
+tokens, and is intelligently aware that words starting with "|M", "%s", "\S"
+and, (by convention) "`z" actually start with the letter following this
+sequence.
+
+
+Installation 
+------------
+
+Copy the !Messages application into the Zap.Modules directory, then reload Zap.
+
+
+Contact
+-------
+
+If you have any comments or bug reports concerning Messages mode, we'd love to
+hear from you. The best place to send messages to is the zap-users mailing
+list at <zap-users@zap.tartarus.org> - you don't have to be subscribed to the
+list to post to it. Alternatively, you could contact one of the Zap
+developers directly - our addresses are in the Contact section of Zap's
+website, which is at <http://zap.tartarus.org/>.
+
+
+History
+-------
+
+v2.00 - (09-Aug-05)
+      * Complete rewrite from scratch to add support for variable-width tab
+        stops and UTF-8 editing.
+
+v0.27 - (10-Apr-03)
+      * Strip spaces on saving option now defaults to OFF
+
+v0.26 - (04-Mar-03)
+      * Reorganised the Buttons code
+
+v0.24 - (18-Jul-01)
+      * Minor fix to redraw code
+
+(earlier versions unknown)

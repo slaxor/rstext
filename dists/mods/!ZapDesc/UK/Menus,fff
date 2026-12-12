@@ -1,0 +1,10 @@
+| Number of valid menu handles
+
+01
+
+| ZapDesc menu
+
+00 "Messages" 9
+   "Beautify" DESC_FLAGSTOGGLE 27
+
+

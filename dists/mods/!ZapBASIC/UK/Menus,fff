@@ -1,0 +1,35 @@
+| Number of valid menu handles
+
+04
+
+00 "BASIC" 18
+   "Renumber         " RENUMBER
+   "List of DEF's    " LISTFNS
+   "Run program      " > 3 
+   "Check            " BASIC_CHECKBUF
+   "Bracket matching " BASIC_FLAGSTOGGLE 31
+   "Colouring options" > 1 
+   "Miscellaneous    " > 2 
+
+| Colouring menu
+
+01 "Colouring" 18
+   "Don't colour code" BASIC_FLAGSTOGGLE 29
+   "Don't colour APCS" BASIC_FLAGSTOGGLE 28
+
+| Misc menu
+
+02 "Miscellaneous" 20
+   "Allow longer lines " BASIC_FLAGSTOGGLE 27
+   "Free keyword clicks" BASIC_FLAGSTOGGLE 26
+   "Force renumber rate" BASIC_FLAGSTOGGLE 16
+
+| Run program menu
+
+03 "Run program" 20
+   "Drop into BASIC    " BASIC
+   "Run                " RUN
+   "Run then quit      " RUNANDQUIT
+   "Save and run       " COMPILE
+   "Save, run, quit    " SAVEANDRUN
+   "Run in a TaskWindow" BASIC_TWRUN

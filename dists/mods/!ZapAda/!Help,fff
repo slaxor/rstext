@@ -1,0 +1,65 @@
+
+               ZapAda, a Zap syntax colouring mode
+               ===================================
+
+1.0 Features
+============
+
+This module performs syntax colouring designed for Ada documents.
+
+It has bracket matching modelled after the old style C mode.
+
+Although the author welcomes correspondence concerning this mode, he
+makes no cliam that it is bug-free and, it is not guaranteed to perform
+any particular function.  It is to be used entirely at one's own risk.
+
+This is Freeware, and may be distributed freely provided that all it is
+redistributed intact. 
+
+
+2.0 Installation
+================
+
+Copy the application !ZapAda into Zap's Modules directory and restart Zap.
+
+
+3.0 Problems
+============
+
+Inserting characters between the two '-'s of a comment marker causes
+colouring problems.
+
+'#'-form of alternative base numbers not properly supported.
+
+
+4.0 History
+===========
+
+v0.05 - (04-Mar-03)
+      * 32 bit compatibility
+      * Reworked Buttons code
+
+v0.04 - (18-Jul-01)
+      * Minor fix to redraw code
+
+v0.03 - (06-Jul-01)
+      * Bugfix to Scripts loading code.
+
+v0.02 - (02-Feb-97)
+      * Stability bugfixes.
+      * Colouring of 'chars' improved.
+      * Zap 1.35-specific code and installation instructions snipped.
+
+v0.01 - (20-Aug-97)
+      * Very, very early release.
+
+
+5.0 Contact
+===========
+
+If you have any comments or bug reports concerning Ada mode, we'd love to
+hear from you. The best place to send messages to is the zap-users mailing
+list at <zap-users@zap.tartarus.org> - you don't have to be subscribed to the
+list to post to it. Alternatively, you could contact one of the Zap
+developers directly - our addresses are in the Contact section of Zap's
+website, which is at <http://zap.tartarus.org/>.

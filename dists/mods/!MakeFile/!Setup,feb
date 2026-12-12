@@ -1,0 +1,3 @@
+| !Setup file for ZapMakeFile
+
+Set ZapMakeFile$Path ZapUser:Modules.MakeFile.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.

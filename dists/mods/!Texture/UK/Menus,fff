@@ -1,0 +1,11 @@
+| Number of valid menu handles
+
+01
+
+| ZapTexture menu
+
+00 "Texture" 9
+   "Beautify" TEXTURE_FLAGSTOGGLE 27
+   "Match   " TEXTURE_FLAGSTOGGLE 26
+   "Complete" TEXTURE_FLAGSTOGGLE 25
+

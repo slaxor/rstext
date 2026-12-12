@@ -1,0 +1,14 @@
+| Fully automatic start up config script for Zap.  Builds !ZapBoot
+| © Zap Developers 1997-1999
+| $Id: BootScript,fff,v 1.3 2002/09/16 12:31:43 christian Exp $
+
+-cache <ZapGenerated$Write>.BootCache
+-country Zap$Country
+-in ZapUser:Config
+-out <ZapGenerated$Write>
+-modules ZapModules:
+
+( -obey !ZapBoot
+  -obey @.!ZapBoot
+  -obey !ZapBooted
+) !ZapBoot feb

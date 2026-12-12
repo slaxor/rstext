@@ -1,0 +1,6 @@
+| !Setup file for ZapTeX
+
+Set ZapTeX$Path ZapUser:Modules.TeX.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.
+Set Zap$TMF_TeX ZapTeX:TMF
+SetEval Zap$Var_TeX_sp 0
+SetEval Zap$Var_TeX_de 0

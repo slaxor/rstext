@@ -1,0 +1,3 @@
+| !Setup file for ZapDesc
+
+Set ZapDesc$Path ZapUser:Modules.Desc.,<Obey$Dir>.<Zap$Country>.,<Obey$Dir>.UK.,<Obey$Dir>.

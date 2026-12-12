@@ -1,0 +1,127 @@
+\#
+\# $Id: Chapter15,fff,v 1.19 2004/10/27 11:50:32 james Exp $
+\#
+\# Manual.Section15/src
+\# More info: how to find out more about Zap.
+\# Original author: James Aylett
+\#
+\# This contains lots of stuff to do with contact, license,
+\# other documentation files, and credits
+\#
+
+\C{More info} How to find out more
+
+\H{otherfiles} Other documentation that comes with Zap
+
+In addition to the technical documentation described in \k{Devel}, Zap comes with a number of other helpful files:
+
+\b \cw{Docs.Boxes} - help on all Zap's dialogue boxes.
+
+\b \cw{Docs.Changes} - a list of recent changes to Zap.
+
+\b \cw{Docs.Copyright} - detailed copyright and license information.
+
+\b \cw{Docs.HelpData} - the help text for all Zap's dialogue boxes and commands - this is a useful file to look through to get an idea of some of the extra features of Zap.
+
+\b \cw{Docs.KeyStrip} - a function keystrip for Zap, as a drawfile.
+
+\H{future} The future: ideas, bugs, and obtaining upgrades
+
+The official Zap web site is \W{http://zap.tartarus.org/}{http://zap.tartarus.org/}, with the official ftp distribution site at \W{ftp://zap.tartarus.org/}{ftp://zap.tartarus.org/}. 
+
+\#However all release versions of Zap will also be distributed to:
+\#FIXME
+\#Hensa, APDL, ... ?
+
+Bug reports and suggestions should be emailed to \W{mailto:zap-users@zap.tartarus.org}{zap-users@zap.tartarus.org} - please give as many details as possible as to the circumstances that caused it, including operating system version and any other programs you had running at the time which might have been involved. Try to get it repeatable if possible, because that makes it much easier to fix. It is also incredibly helpful, if an error box mentions a particular address in memory, if you can supply this address along with the base addresses of all currently-loaded relocatable modules - the easiest way to do this is the RISC OS \c{*Modules} command. (<em>zap-users</em> is a mailing list, so if you want to get involved in the discussion, you can do - see \k{contact} below for more details).
+
+Current suggested features, and a list of known bugs, is available from the \W{http://zap.tartarus.org/}{web site}. They may also have come with this distribution - if so they will be the file \cw{!Zap.Resources.UK.Docs.Buglist}; however they don't always get distributed because it is subject to change. Before submitting a bug report or suggesting a new feature, please try to check the current list to see if it is already there.
+
+\H{credits} Credits
+
+Zap was written and maintained by Dominic Symes up to version 1.35, released at the end of 1996. Since then, Zap has been worked on by a larger Zap development team. These include: Tim Tyler, Darren Salt, Martin Ebourne, James Aylett, Christian Ludlam, Justin Fletcher, Daniel Wagenaar and Elliot Hughes. Localisations by J\u00E9{e}r\u00F4{o}me Mathevet and Benoit Gilon (France), and Richard Atterer and Detlef Thielsch (Germany).
+
+In addition to work on the core of Zap, much of its functionality owes to the many people who write and maintain extensions. Listing them all here would be rather pointless (and would require updating regularly); the documentation that comes with each extension will say who has worked on it.
+
+Thanks to the following for help/suggestions/donations/bug reports (the first list was compiled by Dominic while he maintained Zap, and has been edited only to remove people mentioned above; the second list is of those who have helped since then):
+
+\b P.Allen, M.Anwar, M.Astley, B.Avison, M.Avison, R.Betz, M.Ben\-Gershon,
+O.Betts, C.Booker, M.Borcherds, S.Borrill, B.Brand, T.Browse, B.Brunswick,
+N.Carson, D.Cass, C.Cepurneek, P.Colmer, A.Corey, M.Corley, J.Coxhead,
+N.Craig\-Wood, G.Crow, R.Darlington, J.Davidson, M.Dorey, F.Elisei, A.Finch,
+J.Freeman, M.Geddes, I.Giblin, D.Gilbert, S.Glass, D.Good, M.Grainger,
+P.Greenham, Z.Gunnar, R.Hallas, M.Hambley, B.Harris, P.Hazel, P.Hedderly,
+J.Hendrix, G.Heslington, B.Hogan, D.Holden, T.Houghton, D.Howe, T.Hughes,
+M.Hughes, P.Ingram, R.Johnson, H.Klingspohr, C.Latham, D.Layfield, T.Leddi,
+G.Lee, G.S.Long :\-), P.Long, M.Lukat, C.Marshall, J.Marten, C.Manning,
+G.McCaughan, A.McMurry, P.McTiernan, A.Merritt, S.Monesi, P.Moore, D.Murphy,
+E.Naish, T.Olsson, J.Ovesen, I.Palmer, D.Pottage, A.Raab, O.Reinert,
+T.Roddis, C.Rodliffe, H.Rogers, M.Sabin, G.Saliaris, K.Sangrar,
+B.Scattergood, K.Schlichting, O.Schoen, A.Skelton, J.Smith, N.A.Smith,
+R.L.Smith, A.Southgate, C.Syntichakis, G.Taylor, L.Taylor, A.Thoukydides,
+C.Turnbull, J.Tytgat, E.van de Pol, J.Veness, D.Wagenaar, J.Wallace,
+R.Watts, P.Wheatley, M. Wilcox, T.Willemse, M.Williams, R.Wilson, M.Wooding,
+Wookey, D.Xanthakis, D.Yule; and all members of the Oxford Acorn User Group.
+
+\b B.Adam, M.Alshayef, A.Andersen, B.Ardler, J.Arnold, F.Bambrough, A.Baeumel, C.Bell, S.Bellon,
+J.Beranek, A.Berry, N.Bingham, S.Birtwistle, W.Blatchley, K.Brownhill, D.Bryan, N.Boalch, G.Borland, L.Bosman,
+J.Brady, R.Briscoe, S.Brodie, J.Bursa, J.Carey, A.Carter, J.Chetwynd, F.Chin, P.Clifford,
+T.Dawson, F.Devereux, J.Duffell, O.Dunn, C.Egan, N.Elliott, D.Ellis, S.Ellis, A.Fawcett, J.Ferguson,
+P.Foster, T.Fountain, E.Furtner, J.Ganzevles, N.Gare, L.Graham, C.Granville, L.Gretton,
+G.Griffin, S.Grint, R.Gunstone, J.Hampshire, P.Hardy, J.Harvey, J.Haskell,
+T.Hawtin,
+T.Hebbron, J.Heenan, H.Helliwell, R.Hems, C.Hetherington, A.Hill, G.Hilpert, D.Hood, I.Horvath,
+E.Hughes, R.Hudson, A.Hunter, R.James, T.Joseph, P.Johnson, S.Joyce, J.Keates,
+D.Kefford, J.Kerslake, D.Koekoek, J.Kortink, J.Lagrue, D.Lambley, B.Laughton, G.Lavallin, V.Lefevre, S.Liddington, P.Ludlam,
+R.Lund, P.Lurcock, A.Macfarlane Smith, T.Markettos, M.Martin, D.McDowell,
+C.McEvoy, A.Melis, D.Moore, D.Mortimer, P.Nolan, D.O'Shea, J.Oldak, R.Palmer, A.Partridge,
+G.Pearce, A.Pereira, M.Phillips, A.Piper, J.Poulter, D.Plunkett,
+R.Purchase, S.Purchase, D.Randles, N.Regan, S.Revill, I.Richardson, J.Robinson,
+C.Rogers,
+G.Royds, D.Ruck, C.Rutter, M.Sackman, A.Schaefer, D. Schalig, I.Scott, R.Share, A.Sidwell, P.Skirrow, S.Smith,
+M.Somerville, P.Spencer, D.Tanis, The Tanner Family, R.Thomas, K.Thomsen, A.Timmermans, I.Truskett, S.Truss,
+B.Tucker, R.van der Hoff, T.van der Hoff, B.Veasey, P.Vigay, G.Vik (for
+\i{\e{StrongHelp}} :\-), S.Watson, J.Whealing, R.Whincup, A.Wingate, C.Wishart,
+G.Wraith, J.Wright, R.Young, G.Youngs.
+
+\# last update of credits from mailing lists: 24th October 2002
+
+Zap's original manual was written by Dominic Symes. A Zap primer was written and maintained up to version 1.35 by David Holden. This manual was written from scratch, with reference to those earlier documents, for version 1.40, with advice and suggestions from the members of the beta mailing list. The manual is produced using \W{http://www.chiark.greenend.org.uk/~sgtatham/buttress.html}{buttress}, by Simon Tatham.
+
+\H{contact} Getting in touch with Zap developers
+
+There are a number of email addresses which you should use to get in touch with the Zap development team. These are all actually mailing lists that you can subscribe to (see \W{http://zap.tartarus.org/lists.html}{http://zap.tartarus.org/lists.html}):
+
+\b \W{mailto:zap-users@zap.tartarus.org}{zap-users@zap.tartarus.org} - submitting a bug report, asking for help, or suggesting new features.
+
+\b \W{mailto:zap-technical;@zap.tartarus.org}{zap-technical@zap.tartarus.org} - more technical discussion of Zap's features.
+
+If you have a query or suggestion pertaining to a particular extension, rather than to Zap as a whole, then you should first try to contact the extension's author; if you have difficulties getting hold of them, then you can contact the Zap development team (although we may not actually be able to help if we didn't write the extension!).
+
+Each main Zap developer also has a personal email address so you can contact them specifically about an area that you know is their responsibility:
+
+\b \W{mailto:ds@zap.tartarus.org}{ds@zap.tartarus.org} - Darren Salt.
+
+\b \W{mailto:dj@zap.tartarus.org}{dj@zap.tartarus.org} - James Aylett.
+
+\b \W{mailto:christian@zap.tartarus.org}{christian@zap.tartarus.org} - Christian Ludlam.
+
+In addition, many Zap developers read the \cw{comp.sys.acorn} newsgroups; the best place to ask for help with Zap is \i{\cw{comp.sys.acorn.apps}}. Information about new releases of Zap will be posted to \i{\cw{comp.sys.acorn.announce}}.
+
+If you need to use snail mail, you can write to James:
+
+\c        James Aylett
+\c        c/o Digital Advertising and Marketing Ltd
+\c        Eldon House
+\c        1 Dorset Street
+\c        LONDON
+\c        W1U 4BB
+\c        UK
+
+Note that Zap is not associated in any way with Digital Advertising and Marketing Ltd (nor with any of the employers of any of the other Zap developers).
+
+\rule
+
+And that's it! We hope you find Zap a useful program.
+
+The Zap Development Team

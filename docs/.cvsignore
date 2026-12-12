@@ -1,0 +1,9 @@
+*.html output.txt
+output.cnt
+output.hlp
+install.txt
+HTMLManual
+output.1
+output.info*
+output.pdf
+output.ps

@@ -1,0 +1,10 @@
+| Number of valid menu handles
+
+01
+
+| StrongZap menu
+
+00 "Strong" 9
+   "Beautify" STRONG_FLAGSTOGGLE 27
+
+

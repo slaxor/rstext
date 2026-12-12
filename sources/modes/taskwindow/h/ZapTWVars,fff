@@ -1,0 +1,39 @@
+; Workspace variables used by ZapTaskwindow
+; $Id: ZapTWVars,fff,v 1.4 2004/01/03 18:53:19 christian Exp $
+
+			^ 0
+
+buf_insert		# 4		; v 0   buffer used to insert via e_char
+buffer			# 4		; v 256 general purpose buffer
+
+mode_taskwindow		# 4		; mode number assigned to taskwindow mode
+
+taskw_str		# 256		; RMA buffer of TaskWindow command
+
+variable_size		* @
+
+
+; bits in the mode word
+
+mw_bracket_match	*	1<<31
+mw_die_silently		*	1<<30
+mw_auto_close		*	1<<29
+
+
+; colour numbers
+c_bg1		* 0
+c_bg		* 1
+c_bg2		* 1
+c_fg		* 2
+c_selbg		* 3
+c_selfg		* 4
+c_curbg		* 5
+c_curfg		* 6
+c_linenumbers 	* 7
+c_controls	* 8
+
+c_star		* 9
+c_gt		* 10
+
+
+ END
