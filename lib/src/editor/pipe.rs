@@ -86,7 +86,7 @@ fn scratch_path() -> PathBuf {
     std::env::temp_dir().join(format!("zap-{}-pipe-{run}", std::process::id()))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::super::{run_str, test_editor};
     use super::*;

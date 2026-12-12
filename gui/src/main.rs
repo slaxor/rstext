@@ -1,5 +1,7 @@
 mod input;
+mod resize;
 mod settings;
+#[cfg_attr(not(unix), path = "sway_none.rs")]
 mod sway;
 
 use std::cell::RefCell;
@@ -8,10 +10,11 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use input::{Click, map_button, map_key, wheel_lines};
+use resize::{MIN_SIZE, ResizeDrag};
 use settings::{Invocation, integer_scale, invocation, load_config};
 use sway::Sway;
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::ModifiersState;
@@ -47,6 +50,8 @@ struct Win {
     editor: Editor,
     scale: u32,
     cursor: (i32, i32),
+    pointer: PhysicalPosition<f64>,
+    resizing: Option<ResizeDrag>,
     focused_at: u64,
 }
 
@@ -140,6 +145,12 @@ impl ApplicationHandler for App {
                 return;
             }
             WindowEvent::CursorMoved { position, .. } => {
+                win.pointer = position;
+                if let Some(drag) = win.resizing {
+                    let _ = win
+                        .window
+                        .request_inner_size(drag.size_at(position, win.scale));
+                }
                 let s = f64::from(win.scale);
                 win.cursor = ((position.x / s) as i32, (position.y / s) as i32);
                 Input::Motion {
@@ -152,6 +163,7 @@ impl ApplicationHandler for App {
                     return;
                 };
                 if state == ElementState::Released {
+                    win.resizing = None;
                     Input::Release { button }
                 } else {
                     return self.press(event_loop, i, button);
@@ -216,9 +228,19 @@ impl App {
                 Ok(())
             }
             Action::Move => window.drag_window().map_err(Into::into),
-            Action::ResizeDrag => window
-                .drag_resize_window(ResizeDirection::SouthEast)
-                .map_err(Into::into),
+            Action::ResizeDrag => {
+                if window
+                    .drag_resize_window(ResizeDirection::SouthEast)
+                    .is_err()
+                {
+                    let win = &mut self.wins[i];
+                    win.resizing = Some(ResizeDrag {
+                        from: win.pointer,
+                        size: window.inner_size(),
+                    });
+                }
+                Ok(())
+            }
             Action::NewView => {
                 let view = self.wins[i].editor.new_view();
                 self.open(event_loop, view);
@@ -276,6 +298,8 @@ impl App {
                     editor,
                     scale,
                     cursor: (0, 0),
+                    pointer: PhysicalPosition::default(),
+                    resizing: None,
                     focused_at: 0,
                 });
             }
@@ -348,7 +372,8 @@ fn create_window(
     let attrs = Window::default_attributes()
         .with_title(title)
         .with_decorations(false)
-        .with_inner_size(LogicalSize::new(640, 480));
+        .with_inner_size(LogicalSize::new(640, 480))
+        .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));
     let window = Rc::new(event_loop.create_window(attrs)?);
     let context = softbuffer::Context::new(Rc::clone(&window))?;
     let surface = Surface::new(&context, Rc::clone(&window))?;

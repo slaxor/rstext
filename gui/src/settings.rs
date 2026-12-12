@@ -21,7 +21,8 @@ pub fn invocation() -> Invocation {
     Invocation::Edit(args.into_iter().map(PathBuf::from).collect())
 }
 
-/// Keys and menus from `~/.config/zap/`, each falling back to the bundled one.
+/// Keys and menus from `~/.config/zap/` (Windows: `%APPDATA%\zap\`), each
+/// falling back to the bundled one.
 pub fn load_config() -> Result<Config, Box<dyn Error>> {
     let dir = config_dir();
     let keys = read_or(dir.as_deref(), "keys", config::DEFAULT_KEYS)?;
@@ -40,7 +41,8 @@ pub fn integer_scale(factor: f64) -> u32 {
 fn config_dir() -> Option<PathBuf> {
     let base = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
+        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".config")))
+        .or_else(|| env::var_os("APPDATA").map(PathBuf::from))?;
     Some(base.join("zap"))
 }
 

@@ -1,0 +1,28 @@
+--- README.md
++++ README.md
+@@ -1,9 +1,24 @@
+ # zap
+ 
++A small text and hex editor in the style of Zap on RISC OS.
++
+ ## Layout
+ 
+ - `lib/` — core library, public API
+-- `cli/` — thin binary, consumes `lib`'s public API only
++- `gui/` — the `zap` binary (winit + softbuffer), consumes `lib`'s public API only
++
++## Platforms
++
++Linux (Wayland, X11; window focus via sway IPC under sway), macOS and
++Windows. Keys and menus are read from `~/.config/zap/{keys,menus}`
++(`$XDG_CONFIG_HOME/zap`, on Windows `%APPDATA%\zap`). On macOS Cmd works
++as Ctrl. `PIPE`/`FILTER` need `sh` (on Windows e.g. from Git for Windows).
++
++## Releases
++
++Pushing a tag `v*` runs the tests and attaches archives for Linux
++(x86_64, aarch64), macOS (aarch64, x86_64) and Windows (x86_64) to a
++GitHub release.
+ 
+ ## Dev shell
+ 

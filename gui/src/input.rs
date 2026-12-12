@@ -62,8 +62,10 @@ pub fn wheel_lines(delta: MouseScrollDelta) -> i32 {
 }
 
 /// Named keys and Ctrl combinations become strokes, anything else text.
+/// On macOS Cmd counts as Ctrl.
 pub fn map_key(event: &KeyEvent, mods: ModifiersState) -> Vec<Input> {
-    let (shift, ctrl) = (mods.shift_key(), mods.control_key());
+    let cmd = cfg!(target_os = "macos") && mods.super_key();
+    let (shift, ctrl) = (mods.shift_key(), mods.control_key() || cmd);
     let stroke = |key| vec![Input::Key(Stroke { key, shift, ctrl })];
     match &event.logical_key {
         WKey::Named(NamedKey::Space) if ctrl => stroke(Key::Space),

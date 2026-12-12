@@ -290,7 +290,8 @@ impl Editor {
 
 fn expand(text: &str) -> PathBuf {
     let text = text.trim();
-    match (text.strip_prefix("~/"), std::env::var_os("HOME")) {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match (text.strip_prefix("~/"), home) {
         (Some(rest), Some(home)) => Path::new(&home).join(rest),
         _ => PathBuf::from(text),
     }
