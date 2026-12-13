@@ -35,7 +35,7 @@
         src = ./.;
         cargoLock = {
           lockFile = ./Cargo.lock;
-          outputHashes."wimp-0.1.1" = "sha256-O/iBfI8fT8iDemhTnZyefpkfbuoUqMFp9dbGClvV+9Q=";
+          outputHashes = builtins.fromJSON (builtins.readFile ./outputHashes.json);
         };
         postFixup = ''
           patchelf --add-rpath ${runtimePath} $out/bin/zap
