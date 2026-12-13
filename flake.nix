@@ -26,27 +26,29 @@
         xorg.libXrandr
       ];
       runtimePath = pkgs.lib.makeLibraryPath runtimeLibs;
+      cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
     in
     {
       packages.x86_64-linux.default = pkgs.rustPlatform.buildRustPackage {
         pname = "zap";
-        version = "0.1.0";
+        version = cargoToml.workspace.package.version;
         src = ./.;
         cargoLock = {
           lockFile = ./Cargo.lock;
-          outputHashes."wimp-0.1.0" = "sha256-O/iBfI8fT8iDemhTnZyefpkfbuoUqMFp9dbGClvV+9Q=";
+          outputHashes."wimp-0.1.1" = "sha256-O/iBfI8fT8iDemhTnZyefpkfbuoUqMFp9dbGClvV+9Q=";
         };
         postFixup = ''
           patchelf --add-rpath ${runtimePath} $out/bin/zap
         '';
         postInstall = ''
-          install -Dm644 packaging/zap.desktop -t $out/share/applications
+          install -Dm644 packaging/zap.desktop -t "$out/share/applications"
         '';
       };
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages = [
           rust
           pkgs.just
+          pkgs.jq
           pkgs.cargo-nextest
         ];
         LD_LIBRARY_PATH = runtimePath;
