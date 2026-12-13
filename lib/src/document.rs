@@ -62,7 +62,7 @@ impl Document {
 
     /// Reads `path`; a missing file gives an empty document that saves there.
     pub fn open(path: PathBuf) -> io::Result<Self> {
-        let bytes = match std::fs::read(&path) {
+        let bytes = match wimp::store::read(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
             other => other?,
         };
@@ -181,7 +181,7 @@ impl Document {
             .path
             .clone()
             .ok_or_else(|| io::Error::other("no filename"))?;
-        std::fs::write(&path, self.buf.to_vec())?;
+        wimp::store::write(&path, self.buf.to_vec())?;
         self.modified = false;
         Ok(path)
     }

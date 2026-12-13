@@ -13,6 +13,8 @@ mod pipe;
 mod popups;
 mod search;
 mod select;
+#[cfg_attr(target_arch = "wasm32", path = "editor/shell_web.rs")]
+mod shell;
 
 use std::cell::RefCell;
 use std::io;

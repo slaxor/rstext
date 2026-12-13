@@ -49,3 +49,19 @@ Or take it into a NixOS or Home Manager flake:
   home.packages = [ inputs.zap.packages.x86_64-linux.default ];
 }
 ```
+
+## In the browser
+
+<https://slaxor.github.io/zap/> runs the version of the latest release.
+Its files stay in the browser (local storage, a few MB) under `/home`:
+
+- **in:** the upload field above the window, or drop files on the page
+- **out:** Save and Save selection also download the file
+
+`PIPE` and `FILTER` need a shell, which the browser does not have. The
+clipboard is private to the page, and the browser keeps some keys for
+itself (Ctrl-W, Ctrl-T, Ctrl-N).
+
+Build it locally with `just web` (in `nix develop`) and serve `target/web`
+with any static web server, e.g. `python3 -m http.server --directory
+target/web`.

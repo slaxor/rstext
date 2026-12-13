@@ -116,8 +116,17 @@ impl Editor {
         }
         let saved = self.doc.borrow_mut().save();
         match saved {
-            Ok(path) => self.say(format!("Saved {}", path.display())),
+            Ok(path) => self.handed_out(&path, format!("Saved {}", path.display())),
             Err(e) => self.say(format!("{}: {e}", self.path_text())),
+        }
+    }
+
+    /// Says `done` about the file at `path` once it is handed out (in the
+    /// browser: downloaded).
+    fn handed_out(&mut self, path: &Path, done: String) -> Action {
+        match wimp::store::download(path) {
+            Ok(()) => self.say(done),
+            Err(e) => self.say(format!("{done}, not downloaded: {e}")),
         }
     }
 
@@ -259,14 +268,17 @@ impl Editor {
             return self.say("No selection");
         };
         let bytes = self.bytes(r);
-        match std::fs::write(path, &bytes) {
-            Ok(()) => self.say(format!("Saved {} bytes to {}", bytes.len(), path.display())),
+        match wimp::store::write(path, &bytes) {
+            Ok(()) => self.handed_out(
+                path,
+                format!("Saved {} bytes to {}", bytes.len(), path.display()),
+            ),
             Err(e) => self.say(format!("{}: {e}", path.display())),
         }
     }
 
     pub(super) fn insert_file(&mut self, path: &Path) -> Action {
-        match std::fs::read(path) {
+        match wimp::store::read(path) {
             Ok(bytes) => self.insert(&bytes),
             Err(e) => self.say(format!("{}: {e}", path.display())),
         }

@@ -13,7 +13,7 @@ use wimp::frontend::{
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::window::{Fullscreen, ResizeDirection, Window, WindowId};
 use zap::clipboard::Clipboard;
@@ -47,7 +47,7 @@ struct App {
     sway: Option<Sway>,
     mods: ModifiersState,
     last_click: Option<Click>,
-    error: Option<Box<dyn Error>>,
+    failed: bool,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -70,7 +70,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map(|p| Editor::open(p, Rc::clone(&config)))
             .collect::<Result<_, _>>()?
     };
-    let mut app = App {
+    let app = App {
         config,
         clipboard: frontend::system_clipboard(),
         pending,
@@ -80,10 +80,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         sway: Sway::from_env(APP),
         mods: ModifiersState::empty(),
         last_click: None,
-        error: None,
+        failed: false,
     };
-    EventLoop::new()?.run_app(&mut app)?;
-    app.error.map_or(Ok(()), Err)
+    if frontend::run(app)?.is_some_and(|app| app.failed) {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 impl ApplicationHandler for App {
@@ -150,7 +152,7 @@ impl ApplicationHandler for App {
                 if let (true, Some(sway)) = (f, &self.sway)
                     && let Err(e) = sway.mark_focused(win.number)
                 {
-                    eprintln!("{APP}: {e}");
+                    frontend::report(&format!("{APP}: {e}"));
                 }
                 Input::Focus(f)
             }
@@ -308,7 +310,8 @@ impl App {
     }
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, e: Box<dyn Error>) {
-        self.error = Some(e);
+        frontend::report(&format!("{APP}: {e}"));
+        self.failed = true;
         event_loop.exit();
     }
 }

@@ -233,15 +233,17 @@ mod tests {
         for (text, want) in cases {
             assert_eq!(parse_address(text), want, "{text:?}");
         }
-        assert_eq!(
-            HexLayout {
-                unit: 1,
-                big_endian: false,
-                len: 0x1_0000_0000
-            }
-            .address_digits(),
-            9
-        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn addresses_past_4_gib_get_a_ninth_digit() {
+        let layout = HexLayout {
+            unit: 1,
+            big_endian: false,
+            len: 0x1_0000_0000,
+        };
+        assert_eq!(layout.address_digits(), 9);
     }
 
     #[test]

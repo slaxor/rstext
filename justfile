@@ -39,3 +39,7 @@ hashes:
 wimp:
     cargo update --package wimp
     scripts/version.sh hashes
+
+# Builds the browser version into target/web.
+web:
+    scripts/web.sh zap-gui zap

@@ -16,6 +16,7 @@
           "rust-src"
           "rust-analyzer"
         ];
+        targets = [ "wasm32-unknown-unknown" ];
       };
       runtimeLibs = with pkgs; [
         wayland
