@@ -1987,7 +1987,7 @@ dependencies = [
 [[package]]
 name = "wimp"
 version = "0.1.9"
-source = "git+https://github.com/slaxor/wimp#eed6ff3b5d354fb3d883dfa2a9c6f1fcf8e54b69"
+source = "git+https://github.com/slaxor/wimp#0b9694ee093895e3d28d1e000844e2302a14d6cb"
 dependencies = [
  "arboard",
  "hmac",
