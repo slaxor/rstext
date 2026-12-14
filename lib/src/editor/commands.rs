@@ -284,7 +284,7 @@ pub(super) const COMMANDS: &[Command] = &[
         },
     ),
     cmd("NEWFILE", "Open a new, empty window", |ed, _| {
-        ed.window(Editor::new(Vec::new(), None, Rc::clone(&ed.config)))
+        wimp::app::View::new_window(ed).map_or(Action::None, |e| Action::Open(Box::new(e)))
     }),
     cmd("NEWVIEW", "Open another window onto this file", |ed, _| {
         Action::Open(Box::new(ed.new_view()))

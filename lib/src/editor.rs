@@ -903,6 +903,12 @@ impl wimp::app::View for Editor {
     fn report(&mut self, message: String) {
         self.say(message);
     }
+
+    fn new_window(&mut self) -> Option<Editor> {
+        let mut editor = Editor::new(Vec::new(), None, Rc::clone(&self.config));
+        editor.clipboard = Rc::clone(&self.clipboard);
+        Some(editor)
+    }
 }
 
 #[cfg(test)]
