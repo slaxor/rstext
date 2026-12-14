@@ -71,7 +71,7 @@ impl Editor {
             }
             Purpose::SaveSelection => self.save_selection(&path),
             Purpose::Insert => self.insert_file(&path),
-            Purpose::Open => Action::Open(path),
+            Purpose::Open => self.open_window(path),
         }
     }
 
@@ -112,7 +112,10 @@ mod tests {
         typed(&mut ed, &path.display().to_string());
         let open = enter(&mut ed);
         std::fs::remove_file(&path).expect("cleanup");
-        assert_eq!(open, Action::Open(path));
+        match open {
+            Action::Open(window) => assert_eq!(window.text(), b"inserted "),
+            other => panic!("a new window, not {other:?}"),
+        }
     }
 
     #[test]

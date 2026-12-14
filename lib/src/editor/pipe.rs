@@ -6,6 +6,7 @@
 //! `objdump -D -b binary -m i386:x86-64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE`.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use super::{Action, Editor, shell};
 
@@ -13,10 +14,10 @@ impl Editor {
     pub(super) fn pipe(&mut self, cmd: &str) -> Action {
         let (r, input) = self.pipe_input();
         match shell::run(cmd, &input, r.start) {
-            Ok(text) => Action::Output {
-                title: format!("<{cmd}>"),
-                text,
-            },
+            Ok(text) => {
+                let output = Editor::output(format!("<{cmd}>"), text, Rc::clone(&self.config));
+                self.window(output)
+            }
             Err(e) => self.say(e),
         }
     }
@@ -69,13 +70,12 @@ mod tests {
     fn pipe_opens_an_output_window() {
         let mut ed = test_editor("hello", 0);
         ed.select(1..3);
-        let want = Action::Output {
-            title: "<cat; printf %s $ZAP_OFFSET>".into(),
-            text: b"el0x1".to_vec(),
-        };
-        assert_eq!(
-            run_str(&mut ed, "PIPE \"cat; printf %s $ZAP_OFFSET\""),
-            want
-        );
+        match run_str(&mut ed, "PIPE \"cat; printf %s $ZAP_OFFSET\"") {
+            Action::Open(output) => {
+                assert_eq!(output.title(), "<cat; printf %s $ZAP_OFFSET>");
+                assert_eq!(output.text(), b"el0x1");
+            }
+            other => panic!("an output window, not {other:?}"),
+        }
     }
 }

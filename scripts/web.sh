@@ -6,6 +6,7 @@
 # missing.
 #
 #   web.sh <package> <binary>
+#   web.sh --example <example>
 set -euo pipefail
 
 readonly out=target/web
@@ -54,20 +55,28 @@ body { margin: 0; padding: 8px; background: #777; font: 14px sans-serif; }
 #wimp-uploads { margin-bottom: 8px; color: #fff; }
 #wimp-uploads span { margin-left: 1em; }
 canvas { display: block; margin-bottom: 8px; outline: none; }
+#wimp-crashed { margin: 0 0 8px; padding: 8px; background: #d00; color: #fff; }
+.wimp-crash { margin: 8px 0; padding: 4px 8px; background: #ddd; color: #000; }
+.wimp-crash pre { max-height: 20em; overflow: auto; padding: 4px; background: #fff; }
+.wimp-crash input { width: 40em; margin-right: 8px; }
 EOF
 }
 
 main() {
   [[ $# -eq 2 ]] || usage
-  local package="$1" binary="$2" version
+  local binary="$2" version wasm=target/wasm32-unknown-unknown/release
+  local build=(--package "$1")
+  if [[ "$1" == "--example" ]]; then
+    build=(--example "${binary}" --all-features)
+    wasm="${wasm}/examples"
+  fi
   version="$(bindgen_version)"
   [[ -n "${version}" ]] || { echo "${0##*/}: no wasm-bindgen in Cargo.lock" >&2; exit 1; }
   ensure_bindgen "${version}"
   CARGO_PROFILE_RELEASE_STRIP=false cargo build --release --locked \
-    --target wasm32-unknown-unknown --package "${package}"
+    --target wasm32-unknown-unknown "${build[@]}"
   rm -rf "${out}"
-  "${bindgen}" --target web --no-typescript --out-dir "${out}" \
-    "target/wasm32-unknown-unknown/release/${binary}.wasm"
+  "${bindgen}" --target web --no-typescript --out-dir "${out}" "${wasm}/${binary}.wasm"
   page "${binary}" "${out}"
   echo "${out}: try it with python3 -m http.server --directory ${out}"
 }

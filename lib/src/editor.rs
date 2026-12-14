@@ -45,46 +45,8 @@ const WHEEL_LINES: i32 = 3;
 
 pub use wimp::input::{Button, Input};
 
-/// What the front end has to do after an input was handled.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Action {
-    None,
-    Redraw,
-    Close,
-    ToggleSize,
-    Move,
-    ResizeDrag,
-    /// Open another window onto this window's document ([`Editor::new_view`]).
-    NewView,
-    /// Bring the next window to the front.
-    NextWindow,
-    /// Send this window behind the others (the back icon).
-    Back,
-    /// Open a window for this file.
-    Open(PathBuf),
-    /// Open a window on a new, empty document.
-    NewFile,
-    /// Open the help window ([`Editor::help`]).
-    Help,
-    /// Open a read-only window showing a command's output
-    /// ([`Editor::output`]).
-    Output {
-        title: String,
-        text: Vec<u8>,
-    },
-}
-
-impl Action {
-    /// Keeps the more significant of two actions: anything the front end
-    /// must do beats a redraw, which beats nothing.
-    fn and(self, next: Action) -> Action {
-        match (self, next) {
-            (a, Action::None) => a,
-            (Action::None | Action::Redraw, b) => b,
-            (a, _) => a,
-        }
-    }
-}
+/// What the windows have to do after an input was handled.
+pub type Action = wimp::app::Action<Editor>;
 
 /// A slider being dragged; `grab` is where on the slider it was taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +196,21 @@ impl Editor {
     /// Uses `clipboard` instead of the process-private default.
     pub fn set_clipboard(&mut self, clipboard: Rc<RefCell<dyn Clipboard>>) {
         self.clipboard = clipboard;
+    }
+
+    /// Opens `editor` as another window, sharing this one's clipboard.
+    fn window(&self, mut editor: Editor) -> Action {
+        editor.clipboard = Rc::clone(&self.clipboard);
+        Action::Open(Box::new(editor))
+    }
+
+    /// Another window: on the file at `path`, or this one saying why it
+    /// cannot be opened.
+    fn open_window(&mut self, path: PathBuf) -> Action {
+        match Editor::open(path.clone(), Rc::clone(&self.config)) {
+            Ok(editor) => self.window(editor),
+            Err(e) => self.say(format!("{}: {e}", path.display())),
+        }
     }
 
     /// Shows `msg` in the minibuffer line, e.g. a failure of the front end.
@@ -909,6 +886,25 @@ fn run_str(ed: &mut Editor, src: &str) -> Action {
     ed.run(&crate::command::parse(src).expect("valid command"))
 }
 
+/// The editor as one of the windows [`wimp::frontend::run`] shows.
+impl wimp::app::View for Editor {
+    fn handle(&mut self, input: Input) -> Action {
+        Editor::handle(self, input)
+    }
+
+    fn draw(&self, canvas: &mut Canvas) {
+        Editor::draw(self, canvas);
+    }
+
+    fn title(&self) -> String {
+        Editor::title(self)
+    }
+
+    fn report(&mut self, message: String) {
+        self.say(message);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1179,18 +1175,5 @@ mod tests {
             Action::Redraw,
             "last view asks"
         );
-    }
-
-    #[test]
-    fn actions_combine_by_significance() {
-        let cases = [
-            (Action::None, Action::Redraw, Action::Redraw),
-            (Action::Redraw, Action::None, Action::Redraw),
-            (Action::Redraw, Action::Close, Action::Close),
-            (Action::Close, Action::Redraw, Action::Close),
-        ];
-        for (a, b, want) in cases {
-            assert_eq!(a.clone().and(b.clone()), want, "{a:?} and {b:?}");
-        }
     }
 }

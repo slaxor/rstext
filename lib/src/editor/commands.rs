@@ -2,6 +2,8 @@
 //! and menus files can be reused; anything not listed here is unknown and
 //! shows up shaded in menus.
 
+use std::rc::Rc;
+
 use super::files::Purpose;
 use super::minibuf::Prompt;
 use super::modes::Mode;
@@ -247,7 +249,9 @@ pub(super) const COMMANDS: &[Command] = &[
     cmd("COMMAND", "Type and run any command", |ed, _| {
         ed.open_prompt(Prompt::Command, "")
     }),
-    cmd("HELP", "Open the help window", |_, _| Action::Help),
+    cmd("HELP", "Open the help window", |ed, _| {
+        ed.window(Editor::help(Rc::clone(&ed.config)))
+    }),
     cmd("SAVE", "Save under a name you can change", |ed, _| {
         ed.pick(Purpose::SaveAs)
     }),
@@ -279,11 +283,11 @@ pub(super) const COMMANDS: &[Command] = &[
             None => ed.open_prompt(Prompt::Filter, ""),
         },
     ),
-    cmd("NEWFILE", "Open a new, empty window", |_, _| {
-        Action::NewFile
+    cmd("NEWFILE", "Open a new, empty window", |ed, _| {
+        ed.window(Editor::new(Vec::new(), None, Rc::clone(&ed.config)))
     }),
-    cmd("NEWVIEW", "Open another window onto this file", |_, _| {
-        Action::NewView
+    cmd("NEWVIEW", "Open another window onto this file", |ed, _| {
+        Action::Open(Box::new(ed.new_view()))
     }),
     cmd(
         "NEXTWINDOW",

@@ -11,4 +11,4 @@ license = "GPL-3.0-only"
 lto = true
 codegen-units = 1
 panic = "abort"
-strip = true
+strip = "debuginfo"
