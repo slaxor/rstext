@@ -64,22 +64,6 @@ jobs:
         gui
         packaging
 
-  pages:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, web]
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: slaxor/wimp/.github/workflows/pages.yml@master
-    with:
-      app: zap
-      package: zap-gui
-      sources: |
-        lib
-        gui
-        scripts
-
   image:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, web]
