@@ -15,6 +15,8 @@ pub(super) enum Purpose {
     SaveSelection,
     Insert,
     Open,
+    /// Save, then close the window: the answer to the closing box.
+    SaveAndClose,
 }
 
 impl Editor {
@@ -22,7 +24,7 @@ impl Editor {
     pub(super) fn pick(&mut self, purpose: Purpose) -> Action {
         let current = self.doc.borrow().path.clone();
         let picker = match purpose {
-            Purpose::SaveAs => FilePicker::save(current.as_deref()),
+            Purpose::SaveAs | Purpose::SaveAndClose => FilePicker::save(current.as_deref()),
             Purpose::SaveSelection => FilePicker::save(
                 current
                     .as_deref()
@@ -62,6 +64,10 @@ impl Editor {
             Purpose::SaveAs => {
                 self.doc.borrow_mut().path = Some(path);
                 self.save()
+            }
+            Purpose::SaveAndClose => {
+                self.doc.borrow_mut().path = Some(path);
+                self.save_and_close()
             }
             Purpose::SaveSelection => self.save_selection(&path),
             Purpose::Insert => self.insert_file(&path),

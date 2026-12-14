@@ -5,12 +5,14 @@
 use std::ops::Range;
 use std::path::Path;
 
+use wimp::field::TextField;
+
 use super::files::Purpose;
 use super::{Action, Editor, Input};
 use crate::canvas::{Canvas, Rect};
 use crate::command;
 use crate::keymap::{Key, Stroke};
-use crate::palette::{BLACK, GREY1, RED};
+use crate::palette::{BLACK, GREY1};
 
 /// What the minibuffer is asking for.
 pub(super) enum Prompt {
@@ -34,13 +36,12 @@ pub(super) enum Prompt {
     Pipe,
     Filter,
     Command,
-    ConfirmClose,
     Repeat,
 }
 
 pub(super) struct Mini {
     pub(super) prompt: Prompt,
-    pub(super) text: String,
+    pub(super) text: TextField,
 }
 
 impl Editor {
@@ -48,7 +49,7 @@ impl Editor {
         self.popups.close();
         self.mini = Some(Mini {
             prompt,
-            text: initial.into(),
+            text: TextField::new(initial),
         });
         Action::Redraw
     }
@@ -63,22 +64,14 @@ impl Editor {
             return Action::None;
         };
         match mini.prompt {
-            Prompt::ConfirmClose => {
-                self.mini = None;
-                if c.eq_ignore_ascii_case(&'y') {
-                    Action::Close
-                } else {
-                    Action::Redraw
-                }
-            }
             Prompt::Query { .. } => self.query_key(c),
             Prompt::Repeat if !c.is_ascii_digit() => {
-                let digits = std::mem::take(&mut mini.text);
+                let digits = mini.text.text().to_owned();
                 self.mini = None;
                 self.finish_repeat(&digits, Some(Input::Char(c)))
             }
             _ => {
-                mini.text.push(c);
+                mini.text.insert(c);
                 self.mini_changed()
             }
         }
@@ -95,18 +88,24 @@ impl Editor {
         match stroke.key {
             Key::Escape => self.mini_cancel(),
             Key::Return => self.mini_accept(),
-            Key::Backspace => {
-                if let Some(mini) = &mut self.mini {
-                    mini.text.pop();
-                }
-                self.mini_changed()
-            }
             _ if repeating => {
                 let digits = self.mini.take().map(|m| m.text).unwrap_or_default();
-                self.finish_repeat(&digits, Some(Input::Key(stroke)))
+                self.finish_repeat(digits.text(), Some(Input::Key(stroke)))
             }
+            Key::Backspace => self.mini_edit(stroke),
             _ if self.searching() => self.search_key(stroke),
-            _ => Action::None,
+            _ => self.mini_edit(stroke),
+        }
+    }
+
+    /// Edits the minibuffer's text field; searches keep the caret at the
+    /// end, the other keys there end the search instead.
+    fn mini_edit(&mut self, stroke: Stroke) -> Action {
+        let edited = self.mini.as_mut().is_some_and(|m| m.text.key(stroke));
+        if edited {
+            self.mini_changed()
+        } else {
+            Action::None
         }
     }
 
@@ -143,36 +142,59 @@ impl Editor {
             return;
         }
         let text = match (&self.mini, &self.message) {
-            (Some(mini), _) => format!("{}{}", self.label(&mini.prompt), mini.text),
+            (Some(mini), _) => self.label(&mini.prompt),
             (None, Some(msg)) => msg.clone(),
             (None, None) => "Learning: keys are being recorded, ^L again to stop".into(),
         };
-        let typing = !matches!(
-            self.mini,
-            None | Some(Mini {
-                prompt: Prompt::Query { .. },
-                ..
-            })
-        );
-        self.draw_bar_line(canvas, &text, typing);
+        self.draw_bar_line(canvas, &text);
+        if let (Some(mini), Some(field)) = (&self.mini, self.mini_field()) {
+            mini.text.draw(canvas, field, &self.config.font, true);
+        }
     }
 
-    /// Draws `text` in the bottom line, with a text caret after it if asked.
-    pub(super) fn draw_bar_line(&self, canvas: &mut Canvas, text: &str, caret: bool) {
+    /// Draws `text` in the bottom line.
+    pub(super) fn draw_bar_line(&self, canvas: &mut Canvas, text: &str) {
+        let (font, bar) = (&self.config.font, self.bar_rect());
+        canvas.fill(bar, GREY1);
+        canvas.fill(Rect::new(bar.x, bar.y, bar.w, 1), BLACK);
+        let (x, y) = (bar.x + 4, bar.y + 2);
+        font.draw_str(canvas, x, y, text, BLACK);
+    }
+
+    fn bar_rect(&self) -> Rect {
         let (font, inner) = (&self.config.font, self.layout.work_inner());
-        let bar = Rect::new(
+        Rect::new(
             inner.x,
             inner.bottom() - font.height - 2,
             inner.w,
             font.height + 2,
-        );
-        canvas.fill(bar, GREY1);
-        canvas.fill(Rect::new(bar.x, bar.y, bar.w, 1), BLACK);
-        let (x, y) = (bar.x + 4, bar.y + 2);
-        let width = font.draw_str(canvas, x, y, text, BLACK);
-        if caret {
-            canvas.fill(Rect::new(x + width, y, font.width / 4, font.height), RED);
+        )
+    }
+
+    /// Where the minibuffer's text field is, while it takes typing (not
+    /// while interactive replace waits for y/n).
+    pub(super) fn mini_field(&self) -> Option<Rect> {
+        let mini = self
+            .mini
+            .as_ref()
+            .filter(|m| !matches!(m.prompt, Prompt::Query { .. }))?;
+        let bar = self.bar_rect();
+        let x = bar.x + 4 + self.config.font.str_width(&self.label(&mini.prompt));
+        Some(Rect::new(
+            x,
+            bar.y + 1,
+            (bar.right() - x - 2).max(0),
+            bar.h - 1,
+        ))
+    }
+
+    /// Puts the caret where the minibuffer's field was clicked.
+    pub(super) fn mini_click(&mut self, x: i32, field: Rect) -> Action {
+        let font = &self.config.font;
+        if let Some(mini) = &mut self.mini {
+            mini.text.click(x, field, font);
         }
+        Action::Redraw
     }
 
     fn label(&self, prompt: &Prompt) -> String {
@@ -194,7 +216,6 @@ impl Editor {
             Prompt::Pipe => "Show output of: ".into(),
             Prompt::Filter => "Filter through: ".into(),
             Prompt::Command => "Command: ".into(),
-            Prompt::ConfirmClose => "File modified, discard changes? (y/n) ".into(),
             Prompt::Repeat => "Repeat count, then the key: ".into(),
         }
     }
@@ -231,6 +252,7 @@ impl Editor {
         let Some(Mini { prompt, text }) = self.mini.take() else {
             return Action::None;
         };
+        let text = text.text().to_owned();
         match prompt {
             Prompt::Search { .. } => {
                 if !text.is_empty() {
@@ -251,7 +273,6 @@ impl Editor {
                 Ok(calls) => self.run(&calls),
                 Err(e) => self.say(e.to_string()),
             },
-            Prompt::ConfirmClose => Action::Redraw,
             Prompt::Repeat => self.finish_repeat(&text, None),
         }
     }
@@ -323,6 +344,32 @@ mod tests {
             assert_eq!(got, (want.to_string(), want_caret), "{src} {answers:?}");
             assert!(ed.mini.is_none());
         }
+    }
+
+    #[test]
+    fn answers_are_edited_in_the_middle() {
+        let mut ed = test_editor("a\nb\nc\nd", 0);
+        run_str(&mut ed, "GOTO");
+        feed(&mut ed, typing("13"));
+        feed(&mut ed, vec![key(Key::Home), key(Key::Delete)]);
+        assert_eq!(ed.mini.as_ref().map(|m| m.text.text()), Some("3"));
+        feed(&mut ed, vec![key(Key::Return)]);
+        assert_eq!(ed.caret, 4, "on line 3");
+    }
+
+    #[test]
+    fn clicks_put_the_caret_into_the_answer() {
+        let mut ed = test_editor("abc", 0);
+        run_str(&mut ed, "COMMAND");
+        feed(&mut ed, typing("XCHAR 33"));
+        let field = ed.mini_field().expect("the minibuffer takes typing");
+        let press = Input::Press {
+            x: field.x + 2,
+            y: field.y + field.h / 2,
+            button: wimp::input::Button::Select,
+        };
+        feed(&mut ed, vec![press, key(Key::Delete), key(Key::Return)]);
+        assert_eq!(ed.text(), b"!abc");
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 use std::rc::Rc;
+use wimp::field::TextField;
 
 use super::minibuf::{Mini, Prompt};
 use super::{Action, Editor};
@@ -42,7 +43,7 @@ impl Editor {
         else {
             return Action::None;
         };
-        let (needle, origin, backwards) = (text.clone(), *origin, *backwards);
+        let (needle, origin, backwards) = (text.text().to_owned(), *origin, *backwards);
         if needle.is_empty() {
             self.set_search_state(false, false);
             self.sel = None;
@@ -155,7 +156,7 @@ impl Editor {
                         at,
                         count,
                     },
-                    text: String::new(),
+                    text: TextField::default(),
                 });
                 Action::Redraw
             }
@@ -212,7 +213,7 @@ impl Editor {
         let needle = if text.is_empty() {
             self.last_search.clone().unwrap_or_default()
         } else {
-            text.clone()
+            text.text().to_owned()
         };
         if needle.is_empty() {
             return Action::None;
@@ -222,7 +223,7 @@ impl Editor {
             text,
         }) = &mut self.mini
         {
-            *text = needle.clone();
+            text.set(&needle);
             *b = backwards;
         }
         self.search_and_show(&needle, self.search_from(backwards), backwards)

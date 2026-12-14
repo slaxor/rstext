@@ -2,6 +2,7 @@
 //! selection, scrolling, mode, menus and minibuffer. Keys, menu entries and
 //! the command prompt all run Zap commands, see [`commands`].
 
+mod closing;
 mod commands;
 mod files;
 mod help;
@@ -30,9 +31,11 @@ use crate::furniture::{self, Extent, Furniture, Layout, Part};
 use crate::keymap::{Key, Keypress, Stroke};
 use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
 use crate::undo::Edit;
+use closing::Closing;
 use hex::Pane;
 use minibuf::Mini;
 use modes::Mode;
+use wimp::dialog::Dialog;
 use wimp::filepicker::FilePicker;
 use wimp::popups::Popups;
 
@@ -127,6 +130,7 @@ pub struct Editor {
     /// The file picker and what its file is for, while it is shown.
     picker: Option<(FilePicker, files::Purpose)>,
     mini: Option<Mini>,
+    closing: Option<Dialog<Closing>>,
     message: Option<String>,
     last_search: Option<String>,
     regex_search: bool,
@@ -177,6 +181,7 @@ impl Editor {
             popups: Popups::default(),
             picker: None,
             mini: None,
+            closing: None,
             message: None,
             last_search: None,
             regex_search: false,
@@ -301,15 +306,18 @@ impl Editor {
         };
         furniture::draw(canvas, &self.layout, &self.config.font, &f);
         if let Some(help) = self.hover_help() {
-            self.draw_bar_line(canvas, &help, false);
+            self.draw_bar_line(canvas, &help);
         }
         self.popups.draw(canvas, &self.config.font);
         self.draw_picker(canvas);
+        self.draw_closing(canvas);
     }
 
     fn dispatch(&mut self, input: Input) -> Action {
         if !matches!(input, Input::Resize { .. } | Input::Focus(_))
-            && let Some(action) = self.picker_input(input)
+            && let Some(action) = self
+                .closing_input(input)
+                .or_else(|| self.picker_input(input))
         {
             return action;
         }
@@ -401,6 +409,12 @@ impl Editor {
         if self.popups.is_open() {
             return self.menu_press(x, y, button);
         }
+        if let Some(field) = self.mini_field()
+            && field.contains(x, y)
+            && button != Button::Menu
+        {
+            return self.mini_click(x, field);
+        }
         if button == Button::Menu {
             return self.open_window_menu(x, y);
         }
@@ -451,14 +465,6 @@ impl Editor {
             ),
             _ => Action::None,
         }
-    }
-
-    fn request_close(&mut self) -> Action {
-        let last_view = Rc::strong_count(&self.doc) == 1;
-        if last_view && self.doc.borrow().modified {
-            return self.open_prompt(minibuf::Prompt::ConfirmClose, "");
-        }
-        Action::Close
     }
 
     fn insert(&mut self, bytes: &[u8]) -> Action {
@@ -1016,22 +1022,6 @@ mod tests {
         ];
         for (input, want) in cases {
             assert_eq!(test_editor("", 0).handle(input), want, "{input:?}");
-        }
-    }
-
-    #[test]
-    fn closing_modified_asks_first() {
-        let cases = [('y', Action::Close), ('n', Action::Redraw)];
-        for (answer, want) in cases {
-            let mut ed = test_editor("", 0);
-            ed.handle(Input::Char('x'));
-            assert_eq!(
-                ed.handle(Input::CloseRequest),
-                Action::Redraw,
-                "prompt instead of closing"
-            );
-            assert_eq!(ed.handle(Input::Char(answer)), want, "answer {answer}");
-            assert!(ed.mini.is_none());
         }
     }
 
