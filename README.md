@@ -17,8 +17,8 @@ as Ctrl. `PIPE`/`FILTER` need `sh` (on Windows e.g. from Git for Windows).
 ## Releases
 
 Pushing a tag `v*` runs the tests and attaches archives for Linux
-(x86_64, aarch64), macOS (aarch64, x86_64) and Windows (x86_64) to a
-GitHub release.
+(x86_64, aarch64) and Windows (x86_64) to a GitHub release; macOS builds
+from source (see INSTALL.md).
 
 ## Dev shell
 
