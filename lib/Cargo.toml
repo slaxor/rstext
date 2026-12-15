@@ -7,6 +7,6 @@ license.workspace = true
 [dependencies]
 fancy-regex = { version = "0.21.0", default-features = false, features = ["std"] }
 regex = { version = "1.13.2", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
-wimp = { git = "https://github.com/slaxor/wimp", version = "0.1.0" }
+wimp = { git = "https://github.com/slaxor/wimp", version = "0.2.0" }
 
 [dev-dependencies]
