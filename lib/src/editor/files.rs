@@ -100,6 +100,21 @@ mod tests {
     }
 
     #[test]
+    fn files_opened_from_untouched_windows_take_their_place() {
+        let path = std::env::temp_dir().join(format!("zap-replace-{}", std::process::id()));
+        std::fs::write(&path, "opened").expect("temp file");
+        let mut ed = test_editor("", 0);
+        run_str(&mut ed, "FINDFILE");
+        typed(&mut ed, &path.display().to_string());
+        let open = enter(&mut ed);
+        std::fs::remove_file(&path).expect("cleanup");
+        match open {
+            Action::Replace(window) => assert_eq!(window.text(), b"opened"),
+            other => panic!("this window, not {other:?}"),
+        }
+    }
+
+    #[test]
     fn insert_and_open_take_the_chosen_file() {
         let path = std::env::temp_dir().join(format!("zap-pick-{}", std::process::id()));
         std::fs::write(&path, "inserted ").expect("temp file");

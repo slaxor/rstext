@@ -7,6 +7,7 @@ mod commands;
 mod files;
 mod help;
 mod hex;
+mod kept;
 mod macros;
 mod minibuf;
 mod modes;
@@ -43,6 +44,7 @@ const TAB: usize = 8;
 const MARGIN: i32 = 4;
 const WHEEL_LINES: i32 = 3;
 
+pub use kept::Restorer;
 pub use wimp::input::{Button, Input};
 
 /// What the windows have to do after an input was handled.
@@ -204,10 +206,14 @@ impl Editor {
         Action::Open(Box::new(editor))
     }
 
-    /// Another window: on the file at `path`, or this one saying why it
-    /// cannot be opened.
+    /// The file at `path` in another window, or in this one while it is
+    /// untouched; else this one saying why it cannot be opened.
     fn open_window(&mut self, path: PathBuf) -> Action {
         match Editor::open(path.clone(), Rc::clone(&self.config)) {
+            Ok(mut editor) if self.untouched() => {
+                editor.clipboard = Rc::clone(&self.clipboard);
+                Action::Replace(Box::new(editor))
+            }
             Ok(editor) => self.window(editor),
             Err(e) => self.say(format!("{}: {e}", path.display())),
         }
@@ -908,6 +914,10 @@ impl wimp::app::View for Editor {
         let mut editor = Editor::new(Vec::new(), None, Rc::clone(&self.config));
         editor.clipboard = Rc::clone(&self.clipboard);
         Some(editor)
+    }
+
+    fn snapshot(&self) -> Option<Vec<u8>> {
+        self.kept()
     }
 }
 

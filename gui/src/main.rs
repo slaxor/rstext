@@ -8,7 +8,7 @@ use std::rc::Rc;
 use settings::{Invocation, invocation, load_config};
 use wimp::crash::{self, Destination};
 use wimp::frontend;
-use zap::editor::Editor;
+use zap::editor::{Editor, Restorer};
 
 const APP: &str = "zap";
 /// Where crash reports go: release builds get it from the CI (variables
@@ -42,5 +42,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     for editor in &mut editors {
         editor.set_clipboard(Rc::clone(&clipboard));
     }
-    frontend::run(APP, WINDOW_SIZE, editors)
+    let mut restorer = Restorer::new(config, clipboard);
+    frontend::run_restoring(APP, WINDOW_SIZE, editors, move |bytes| {
+        restorer.restore(bytes)
+    })
 }
