@@ -1,6 +1,6 @@
 # Installing zap
 
-Every release on <https://github.com/slaxor/zap/releases> carries:
+Every release on <https://git.int.m11s.de/slaxor/zap/releases> carries:
 
 | System | File | Install with |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ There is no ready-made macOS build. With Rust installed
 (<https://rustup.rs>):
 
 ```sh
-cargo install --locked --git https://github.com/slaxor/zap zap-gui
+cargo install --locked --git https://git.int.m11s.de/slaxor/zap zap-gui
 ```
 
 ## Nix
@@ -27,20 +27,20 @@ cargo install --locked --git https://github.com/slaxor/zap zap-gui
 Run it without installing:
 
 ```sh
-nix run github:slaxor/zap
+nix run git+https://git.int.m11s.de/slaxor/zap
 ```
 
 Install it into your profile:
 
 ```sh
-nix profile install github:slaxor/zap
+nix profile install git+https://git.int.m11s.de/slaxor/zap
 ```
 
 Or take it into a NixOS or Home Manager flake:
 
 ```nix
 {
-  inputs.zap.url = "github:slaxor/zap";
+  inputs.zap.url = "git+https://git.int.m11s.de/slaxor/zap";
 
   # NixOS
   environment.systemPackages = [ inputs.zap.packages.x86_64-linux.default ];

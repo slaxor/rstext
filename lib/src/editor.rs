@@ -919,6 +919,10 @@ impl wimp::app::View for Editor {
     fn snapshot(&self) -> Option<Vec<u8>> {
         self.kept()
     }
+
+    fn absorb(&mut self, snapshot: &[u8]) -> bool {
+        self.take_in(snapshot)
+    }
 }
 
 #[cfg(test)]

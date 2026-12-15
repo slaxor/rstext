@@ -28,6 +28,29 @@ impl Editor {
         Some(kept.to_bytes())
     }
 
+    /// The document changed elsewhere to what `snapshot` holds: the
+    /// bytes that differ are replaced, as one edit, so the caret stays
+    /// with the text around it. The window keeps its file.
+    pub(super) fn take_in(&mut self, snapshot: &[u8]) -> bool {
+        let Some(kept) = snapshot::Document::parse(snapshot) else {
+            return false;
+        };
+        let old = self.doc.borrow().all();
+        let new = kept.bytes;
+        let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let tail = old[start..]
+            .iter()
+            .rev()
+            .zip(new[start..].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        self.replace(
+            start..old.len() - tail,
+            new[start..new.len() - tail].to_vec(),
+        );
+        true
+    }
+
     /// New and empty: a file opened from here takes its place.
     pub(super) fn untouched(&self) -> bool {
         let doc = self.doc.borrow();
@@ -151,6 +174,30 @@ mod tests {
         for ((i, j), want) in cases {
             assert_eq!(shared(i, j), want, "windows {i} and {j}");
         }
+    }
+
+    #[test]
+    fn taking_in_replaces_what_differs_and_keeps_the_caret() {
+        let cases = [
+            ("hello world", 6, "hello there world", 12),
+            ("hello world", 6, "hello world", 6),
+            ("abc", 3, "", 0),
+            ("", 0, "new", 3),
+            ("one two", 7, "one 2", 5),
+        ];
+        for (before, caret, after, want_caret) in cases {
+            let mut ed = editor(before, Some("/home/mine"), false);
+            ed.caret = caret;
+            let theirs = editor(after, Some("/home/theirs"), true)
+                .kept()
+                .expect("kept");
+            assert!(ed.take_in(&theirs), "{before:?}");
+            assert_eq!(ed.text(), after.as_bytes(), "{before:?}");
+            assert_eq!(ed.caret, want_caret, "{before:?} -> {after:?}");
+            assert_eq!(ed.doc.borrow().path, Some(PathBuf::from("/home/mine")));
+            assert_eq!(ed.doc.borrow().modified, before != after, "{before:?}");
+        }
+        assert!(!editor("", None, false).take_in(b"garbage"));
     }
 
     #[test]
