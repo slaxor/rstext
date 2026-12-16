@@ -21,7 +21,7 @@ mod shell;
 use std::cell::RefCell;
 use std::io;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::canvas::{Canvas, Rect};
@@ -914,6 +914,12 @@ impl wimp::app::View for Editor {
         let mut editor = Editor::new(Vec::new(), None, Rc::clone(&self.config));
         editor.clipboard = Rc::clone(&self.clipboard);
         Some(editor)
+    }
+
+    /// A file another application hands over, a file manager's double
+    /// click: in this window while it is untouched, else in a new one.
+    fn open_file(&mut self, path: &Path) -> Action {
+        self.open_window(path.to_owned())
     }
 
     fn snapshot(&self) -> Option<Vec<u8>> {

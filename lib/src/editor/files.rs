@@ -115,6 +115,24 @@ mod tests {
     }
 
     #[test]
+    fn files_handed_over_take_untouched_windows() {
+        let path = std::env::temp_dir().join(format!("zap-handed-{}", std::process::id()));
+        std::fs::write(&path, "handed").expect("temp file");
+        for touched in [false, true] {
+            let mut ed = test_editor(if touched { "mine" } else { "" }, 0);
+            if touched {
+                typed(&mut ed, "!");
+            }
+            let window = match (touched, wimp::app::View::open_file(&mut ed, &path)) {
+                (false, Action::Replace(window)) | (true, Action::Open(window)) => window,
+                (_, other) => panic!("touched {touched}: {other:?}"),
+            };
+            assert_eq!(window.text(), b"handed");
+        }
+        std::fs::remove_file(&path).expect("cleanup");
+    }
+
+    #[test]
     fn insert_and_open_take_the_chosen_file() {
         let path = std::env::temp_dir().join(format!("zap-pick-{}", std::process::id()));
         std::fs::write(&path, "inserted ").expect("temp file");
