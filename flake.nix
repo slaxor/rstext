@@ -55,6 +55,7 @@
         '';
         postInstall = ''
           install -Dm644 packaging/zap.desktop -t "$out/share/applications"
+          install -Dm644 packaging/icon.svg "$out/share/icons/hicolor/scalable/apps/zap.svg"
         '';
       };
       devShells.x86_64-linux.default = pkgs.mkShell {

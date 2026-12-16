@@ -4,6 +4,7 @@ Name=zap
 GenericName=Text editor
 Comment=Text editor in the manner of the RISC OS editor Zap
 Exec=zap %F
+Icon=zap
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/plain;
