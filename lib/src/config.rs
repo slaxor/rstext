@@ -14,6 +14,8 @@ pub const DEFAULT_MENUS: &str = include_str!("../assets/menus");
 /// Shared editor configuration.
 pub struct Config {
     pub font: Font,
+    /// What the Info box says.
+    pub about: wimp::about::About,
     pub keys: Keymap,
     pub menus: MenuSet,
     /// Learned and bound key sequences of this session.
@@ -48,6 +50,7 @@ impl Config {
     pub fn from_sources(keys: &str, menus: &str) -> Result<Self, ConfigError> {
         Ok(Self {
             font: Font::spleen(),
+            about: wimp::about!("zap"),
             keys: Keymap::parse(keys).map_err(ConfigError::Keys)?,
             menus: MenuSet::parse(menus, &[]).map_err(ConfigError::Menus)?,
             macros: RefCell::default(),

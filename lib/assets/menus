@@ -89,6 +89,7 @@
 	"Logical"		LINENOS 1
 
 .Misc "Misc"
+	"Info"		INFO
 	"Insert"		> .Misc.Insert
 	"Delete"		> .Misc.Delete
 	"Marks"			> .Misc.Marks

@@ -18,7 +18,8 @@ const CRASH_REPORTS: Option<Destination> = wimp::crash_destination!();
 const WINDOW_SIZE: (u32, u32) = (640, 480);
 
 fn main() -> Result<(), Box<dyn Error>> {
-    crash::init(APP, env!("CARGO_PKG_VERSION"), CRASH_REPORTS);
+    let about = wimp::about!(APP);
+    crash::init(about.name, about.version, CRASH_REPORTS);
     let config = Rc::new(load_config()?);
     let paths = match invocation() {
         Invocation::Help => {

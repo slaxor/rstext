@@ -118,4 +118,17 @@ mod tests {
             Action::Close
         );
     }
+
+    #[test]
+    fn info_shows_until_ok() {
+        let mut ed = test_editor("", 0);
+        let info = crate::command::parse("INFO").expect("a command");
+        assert_eq!(ed.run(&info), Action::Redraw);
+        assert!(ed.info.is_open());
+        assert_eq!(
+            ed.handle(Input::Key(Stroke::plain(Key::Return))),
+            Action::Redraw
+        );
+        assert!(!ed.info.is_open());
+    }
 }

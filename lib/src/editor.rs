@@ -36,6 +36,7 @@ use closing::Closing;
 use hex::Pane;
 use minibuf::Mini;
 use modes::Mode;
+use wimp::about::InfoBox;
 use wimp::dialog::Dialog;
 use wimp::filepicker::FilePicker;
 use wimp::popups::Popups;
@@ -95,6 +96,7 @@ pub struct Editor {
     picker: Option<(FilePicker, files::Purpose)>,
     mini: Option<Mini>,
     closing: Option<Dialog<Closing>>,
+    info: InfoBox,
     message: Option<String>,
     last_search: Option<String>,
     regex_search: bool,
@@ -146,6 +148,7 @@ impl Editor {
             picker: None,
             mini: None,
             closing: None,
+            info: InfoBox::default(),
             message: None,
             last_search: None,
             regex_search: false,
@@ -294,9 +297,15 @@ impl Editor {
         self.popups.draw(canvas, &self.config.font);
         self.draw_picker(canvas);
         self.draw_closing(canvas);
+        let bounds = Rect::new(0, 0, self.layout.w, self.layout.h);
+        self.info.draw(canvas, bounds, &self.config.font);
     }
 
     fn dispatch(&mut self, input: Input) -> Action {
+        let bounds = Rect::new(0, 0, self.layout.w, self.layout.h);
+        if let Some(action) = self.info.handle(input, bounds, &self.config.font) {
+            return action;
+        }
         if !matches!(input, Input::Resize { .. } | Input::Focus(_))
             && let Some(action) = self
                 .closing_input(input)

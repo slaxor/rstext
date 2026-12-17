@@ -27,6 +27,15 @@ const fn cmd(name: &'static str, help: &'static str, run: Handler) -> Command {
 
 pub(super) const COMMANDS: &[Command] = &[
     cmd(
+        "INFO",
+        "Which zap this is: version, authors, license",
+        |ed, _| {
+            ed.popups.close();
+            ed.info.open(&ed.config.about);
+            Action::Redraw
+        },
+    ),
+    cmd(
         "LEFT",
         "Move left one character (hex: one unit)",
         |ed, _| ed.move_to(ed.prev(ed.caret)),
