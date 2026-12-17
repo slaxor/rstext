@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Undo/redo history of buffer edits. Consecutive typing and consecutive
 //! deletions merge into one step; a newline ends a typing step. Bulk
 //! changes (indenting lines, replace all) are one `Replace` step.

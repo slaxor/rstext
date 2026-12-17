@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Renders a sample window headless and writes it as a PPM image.
 //!
 //! usage: cargo run -p zap --example snapshot -- out.ppm [file] [scale]

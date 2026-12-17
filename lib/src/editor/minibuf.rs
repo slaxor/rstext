@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Zap's minibuffer: a prompt line at the bottom of the window for
 //! search, replace, goto, filenames, commands, counts and questions.
 //! The same line shows messages until the next key press.

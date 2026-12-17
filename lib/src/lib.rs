@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! zap: a Zap-style text editor core, toolkit independent.
 //!
 //! Everything renders into a plain `0x00RRGGBB` pixel buffer, so the

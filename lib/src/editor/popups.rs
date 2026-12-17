@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The window menu: wimp's cascading menus, with this editor answering
 //! what entries look like ([`MenuHost`]) and running what they do.
 

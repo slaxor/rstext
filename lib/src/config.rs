@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Everything windows share: font, key bindings and menu definitions.
 
 use std::cell::RefCell;

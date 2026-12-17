@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Zap commands implemented by the editor. Names follow Zap, so its keys
 //! and menus files can be reused; anything not listed here is unknown and
 //! shows up shaded in menus.

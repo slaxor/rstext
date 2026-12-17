@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The shell behind `PIPE` and `FILTER`: the command reads the bytes on
 //! stdin and also finds them in the file `$ZAP_FILE`; `$ZAP_OFFSET` is
 //! where they start, as `0x` hex.

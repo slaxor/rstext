@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! A document: bytes, line index, file name, undo history and marks,
 //! shared by every view (window) showing it. Views catch up with edits
 //! made elsewhere through the change log.

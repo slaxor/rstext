@@ -36,4 +36,6 @@ just doc   # cargo doc --open
 
 ## License
 
-GPLv3, see [LICENSE](./LICENSE).
+GPL-3.0-only, see [LICENSE](./LICENSE); trademark term and notices in
+[NOTICE](./NOTICE). The bundled Spleen font is BSD-2, see
+[LICENSE.spleen](./LICENSE.spleen).

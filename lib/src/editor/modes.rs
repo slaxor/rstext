@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Display modes: Text, and Zap's hex modes Byte, HalfWord, Word and
 //! DoubleWord. Everything that depends on how bytes map to rows and
 //! columns asks here; text mode answers from the line index.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Running the selection (or the whole file) through a shell command:
 //! `PIPE` shows the output in a new read-only window, `FILTER` replaces
 //! the input with it. The command reads the bytes on stdin and also finds

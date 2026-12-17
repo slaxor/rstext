@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! A Zap window: one view onto a shared [`Document`] with its own caret,
 //! selection, scrolling, mode, menus and minibuffer. Keys, menu entries and
 //! the command prompt all run Zap commands, see [`commands`].

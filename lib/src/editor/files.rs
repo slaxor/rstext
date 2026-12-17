@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Saving, inserting and opening files through wimp's file picker, drawn
 //! over the window.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The box that asks before closing a modified file: Discard closes,
 //! Cancel keeps the window, Save saves (through the file picker when the
 //! file has no name yet) and closes once the file is saved.

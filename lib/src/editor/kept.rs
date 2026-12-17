@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Windows kept across page reloads (see [`wimp::app::View::snapshot`]):
 //! the document of each window, unsaved changes included. Windows that
 //! showed the same file come back onto one document.

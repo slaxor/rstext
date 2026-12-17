@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Searching and replacing with literal or regex patterns: incremental
 //! search in the minibuffer, repeat search, and Zap-style interactive
 //! replace that stops at each match.

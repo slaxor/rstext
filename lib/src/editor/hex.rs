@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Layout of Zap's Byte, HalfWord, Word and DoubleWord modes: each row
 //! shows 16 bytes as `address  units  ascii`. Pure arithmetic, no editor
 //! state, so it is tested on its own.

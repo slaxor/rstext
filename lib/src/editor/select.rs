@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Selection, clipboard and transformations of selected text. Bulk changes
 //! go through [`Editor::replace`], so each is one undo step.
 

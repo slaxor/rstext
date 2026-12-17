@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Byte gap buffer, the same split-buffer model Zap uses for file data.
 
 use std::borrow::Cow;

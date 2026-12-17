@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Search patterns over the raw bytes of a document: literal text or
 //! regular expressions. `regex` does the work; patterns it cannot handle
 //! (back-references, look-around) fall back to the backtracking

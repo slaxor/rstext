@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Translation of winit input into zap's toolkit-independent input.
 
 use std::time::{Duration, Instant};

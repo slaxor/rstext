@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The help window's text, generated from the configuration in use, so it
 //! always lists the keys actually bound.
 
