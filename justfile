@@ -19,18 +19,18 @@ fix:
     cargo fmt --all
 
 run *args:
-    cargo run -p zap-gui -- {{args}}
+    cargo run -p zap-gui -- {{ args }}
 
 snapshot out="snapshot.ppm" file="lib/src/gap.rs" scale="1":
-    cargo run -p zap --example snapshot -- {{out}} {{file}} {{scale}}
+    cargo run -p zap --example snapshot -- {{ out }} {{ file }} {{ scale }}
 
 # Sets the version in Cargo.toml and Cargo.lock and refreshes outputHashes.json.
-bump version:
-    bash "$(just wimp-dir)/scripts/version.sh" bump {{version}}
+bump version='patch':
+    bash "$(just wimp-dir)/scripts/version.sh" bump {{ version }}
 
-# Bumps, commits, tags v<version>, pushes branch and tag; CI builds the packages.
-release version: lint test
-    bash "$(just wimp-dir)/scripts/version.sh" release {{version}}
+# Bumps, commits, tags, pushes branch and tag.
+release version='patch': lint test
+    bash "$(just wimp-dir)/scripts/version.sh" release {{ version }}
 
 # Refreshes outputHashes.json, the Nix hashes of the git dependencies in Cargo.lock.
 hashes:
