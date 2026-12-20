@@ -932,6 +932,15 @@ impl wimp::app::View for Editor {
         self.open_window(path.to_owned())
     }
 
+    /// The open file picker lists `dir` once a shared session's host
+    /// lent its files.
+    fn files_arrived(&mut self, dir: &Path) -> Action {
+        if let Some((picker, _)) = &mut self.picker {
+            picker.files_arrived(dir);
+        }
+        Action::None
+    }
+
     fn snapshot(&self) -> Option<Vec<u8>> {
         self.kept()
     }
