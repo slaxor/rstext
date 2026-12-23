@@ -47,7 +47,6 @@ pub(super) struct Mini {
 
 impl Editor {
     pub(super) fn open_prompt(&mut self, prompt: Prompt, initial: &str) -> Action {
-        self.popups.close();
         self.mini = Some(Mini {
             prompt,
             text: TextField::new(initial),

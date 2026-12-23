@@ -73,7 +73,7 @@ impl Document {
     /// Title as Zap shows it: filename (or label), ` *` when modified.
     pub fn title(&self) -> String {
         let name = match (&self.path, &self.label) {
-            (Some(p), _) => p.display().to_string(),
+            (Some(p), _) => wimp::filetype::shown_path(p),
             (None, Some(label)) => label.clone(),
             (None, None) => "<Untitled>".into(),
         };
@@ -249,5 +249,11 @@ mod tests {
         doc.path = Some("/tmp/x".into());
         doc.modified = true;
         assert_eq!(doc.title(), "/tmp/x *");
+        doc.path = Some("/tmp/notes,fff".into());
+        assert_eq!(
+            doc.title(),
+            "/tmp/notes *",
+            "the type stays out of the title"
+        );
     }
 }

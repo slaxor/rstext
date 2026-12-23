@@ -31,7 +31,6 @@ pub(super) const COMMANDS: &[Command] = &[
         "INFO",
         "Which zap this is: version, authors, license",
         |ed, _| {
-            ed.popups.close();
             ed.info.open(&ed.config.about);
             Action::Redraw
         },
@@ -518,7 +517,6 @@ fn toggle(flag: &mut bool) -> Action {
 }
 
 fn cancel(ed: &mut Editor, _: &Call) -> Action {
-    ed.popups.close();
     ed.clear_selection()
 }
 

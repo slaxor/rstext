@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The window menu: wimp's cascading menus, with this editor answering
-//! what entries look like ([`MenuHost`]) and running what they do.
-
-use std::rc::Rc;
+//! The window menu: wimp's cascading menus, run by its frontend, with
+//! this editor answering what entries look like ([`MenuHost`]).
 
 use wimp::canvas::Rect;
 use wimp::command::Call;
-use wimp::popups::{MenuContext, MenuEvent, MenuHost, Popups};
+use wimp::popups::{MenuContext, MenuHost};
 
-use super::{Action, Button, Editor};
-use crate::config::Config;
+use super::{Action, Editor};
 
 const WINDOW_MENU: &str = "Zap.Window";
 
@@ -33,50 +30,21 @@ impl MenuHost for Editor {
 }
 
 impl Editor {
-    pub(super) fn open_window_menu(&mut self, x: i32, y: i32) -> Action {
-        self.with_menus(|popups, ctx| popups.open(WINDOW_MENU, x, y, ctx))
-    }
-
-    pub(super) fn menu_press(&mut self, x: i32, y: i32, button: Button) -> Action {
-        self.with_menus(|popups, ctx| popups.press(x, y, button, ctx))
-    }
-
-    pub(super) fn menu_motion(&mut self, x: i32, y: i32) -> Action {
-        self.with_menus(|popups, ctx| popups.motion(x, y, ctx))
+    pub(super) fn open_window_menu(&mut self) -> Action {
+        Action::Menu(WINDOW_MENU.into())
     }
 
     /// What the highlighted entry of the innermost menu does, shown in the
     /// bottom line like RISC OS interactive help.
     pub(super) fn hover_help(&self) -> Option<String> {
-        let config = Rc::clone(&self.config);
-        self.popups.hover_help(&self.menu_context(&config))
+        self.menu_help.clone()
     }
 
-    /// Runs the popups with a menu context, then the commands they chose.
-    fn with_menus(&mut self, act: impl FnOnce(&mut Popups, &MenuContext) -> MenuEvent) -> Action {
-        let mut popups = std::mem::take(&mut self.popups);
-        let config = Rc::clone(&self.config);
-        let event = act(&mut popups, &self.menu_context(&config));
-        let action = match event {
-            MenuEvent::None => Action::None,
-            MenuEvent::Redraw => Action::Redraw,
-            MenuEvent::Run { calls, keep_open } => {
-                let action = Action::Redraw.and(self.run(&calls));
-                if keep_open {
-                    popups.refresh(&self.menu_context(&config));
-                }
-                action
-            }
-        };
-        self.popups = popups;
-        action
-    }
-
-    fn menu_context<'a>(&'a self, config: &'a Config) -> MenuContext<'a> {
+    pub(super) fn menu_context(&self) -> MenuContext<'_> {
         MenuContext {
-            menus: &config.menus,
+            menus: &self.config.menus,
             host: self,
-            font: &config.font,
+            font: &self.config.font,
             bounds: Rect::new(0, 0, self.layout.w, self.layout.h),
         }
     }
@@ -84,101 +52,136 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Input, test_editor};
-    use super::*;
-    use crate::keymap::{Key, Stroke};
-    use wimp::menu::{Menu, Open};
+    use std::rc::Rc;
 
-    fn open_at(ed: &Editor, i: usize) -> &Open {
-        ed.popups.shown().nth(i).expect("menu level is open")
+    use super::super::{Button, Input, test_editor};
+    use super::*;
+    use wimp::app::View;
+    use wimp::menu::{Menu, Open};
+    use wimp::popups::{MenuEvent, Popups};
+
+    /// The frontend's side of the menus, as it runs them for an editor.
+    struct Frontend {
+        popups: Popups,
     }
 
-    fn levels(ed: &Editor) -> usize {
-        ed.popups.shown().len()
+    impl Frontend {
+        /// The Menu button at (200, 150), and the menu it asks for.
+        fn open(ed: &mut Editor) -> Frontend {
+            let asked = ed.handle(Input::Press {
+                x: 200,
+                y: 150,
+                button: Button::Menu,
+            });
+            assert_eq!(asked, Action::Menu(WINDOW_MENU.into()));
+            let mut popups = Popups::default();
+            popups.open(WINDOW_MENU, 200, 150, &ed.menu_context());
+            Frontend { popups }
+        }
+
+        fn open_at(&self, i: usize) -> &Open {
+            self.popups.shown().nth(i).expect("menu level is open")
+        }
+
+        fn levels(&self) -> usize {
+            self.popups.shown().len()
+        }
+
+        fn centre(&self, level: usize, label: &str) -> (i32, i32) {
+            let open = self.open_at(level);
+            let i = open
+                .menu
+                .items
+                .iter()
+                .position(|it| it.label == label)
+                .expect("entry exists");
+            let r = open.items[i];
+            (r.x + 10, r.y + r.h / 2)
+        }
+
+        fn arrow(&self, level: usize, label: &str) -> (i32, i32) {
+            let (_, y) = self.centre(level, label);
+            (self.open_at(level).items[0].right() - 3, y)
+        }
+
+        fn hover(&mut self, ed: &mut Editor, (x, y): (i32, i32)) {
+            let event = self.popups.motion(x, y, &ed.menu_context());
+            self.after(ed, event);
+        }
+
+        fn hover_arrow(&mut self, ed: &mut Editor, level: usize, label: &str) {
+            let at = self.arrow(level, label);
+            self.hover(ed, at);
+        }
+
+        fn press(&mut self, ed: &mut Editor, (x, y): (i32, i32), button: Button) {
+            let event = self.popups.press(x, y, button, &ed.menu_context());
+            self.after(ed, event);
+        }
+
+        fn click(&mut self, ed: &mut Editor, level: usize, label: &str, button: Button) {
+            let at = self.centre(level, label);
+            self.press(ed, at, button);
+        }
+
+        /// Runs what was chosen and shows the help, as the frontend does.
+        fn after(&mut self, ed: &mut Editor, event: MenuEvent) {
+            if let MenuEvent::Run { calls, keep_open } = event {
+                ed.menu_chosen(&calls);
+                if keep_open {
+                    self.popups.refresh(&ed.menu_context());
+                }
+            }
+            let help = self.popups.hover_help(&ed.menu_context());
+            ed.menu_help(help);
+        }
     }
 
     fn build(ed: &Editor, name: &str) -> Option<Menu> {
-        let config = Rc::clone(&ed.config);
-        wimp::popups::build(&ed.menu_context(&config), name)
-    }
-
-    fn centre(ed: &Editor, level: usize, label: &str) -> (i32, i32) {
-        let open = open_at(ed, level);
-        let i = open
-            .menu
-            .items
-            .iter()
-            .position(|it| it.label == label)
-            .expect("entry exists");
-        let r = open.items[i];
-        (r.x + 10, r.y + r.h / 2)
-    }
-
-    fn arrow(ed: &Editor, level: usize, label: &str) -> (i32, i32) {
-        let (_, y) = centre(ed, level, label);
-        (open_at(ed, level).items[0].right() - 3, y)
-    }
-
-    fn press(ed: &mut Editor, (x, y): (i32, i32), button: Button) -> Action {
-        ed.handle(Input::Press { x, y, button })
-    }
-
-    fn hover(ed: &mut Editor, (x, y): (i32, i32)) -> Action {
-        ed.handle(Input::Motion { x, y })
-    }
-
-    fn click(ed: &mut Editor, level: usize, label: &str, button: Button) -> Action {
-        let at = centre(ed, level, label);
-        press(ed, at, button)
-    }
-
-    fn hover_arrow(ed: &mut Editor, level: usize, label: &str) -> Action {
-        let at = arrow(ed, level, label);
-        hover(ed, at)
-    }
-
-    fn open_misc_delete(ed: &mut Editor) {
-        press(ed, (200, 150), Button::Menu);
-        hover_arrow(ed, 0, "Misc");
-        click(ed, 1, "Delete", Button::Select);
+        wimp::popups::build(&ed.menu_context(), name)
     }
 
     #[test]
     fn hovering_arrow_cascades() {
         let mut ed = test_editor("", 0);
-        press(&mut ed, (200, 150), Button::Menu);
+        let mut menus = Frontend::open(&mut ed);
         let cases = [
-            (centre(&ed, 0, "Misc"), 1),
-            (arrow(&ed, 0, "Misc"), 2),
-            (centre(&ed, 0, "Edit"), 1),
-            (arrow(&ed, 0, "Display"), 2),
+            (menus.centre(0, "Misc"), 1),
+            (menus.arrow(0, "Misc"), 2),
+            (menus.centre(0, "Edit"), 1),
+            (menus.arrow(0, "Display"), 2),
         ];
         for (at, want) in cases {
-            hover(&mut ed, at);
-            assert_eq!(levels(&ed), want, "hover at {at:?}");
+            menus.hover(&mut ed, at);
+            assert_eq!(menus.levels(), want, "hover at {at:?}");
         }
-        assert_eq!(open_at(&ed, 1).menu.title, "Display");
+        assert_eq!(menus.open_at(1).menu.title, "Display");
     }
 
     #[test]
     fn select_runs_command_and_closes() {
         let mut ed = test_editor("one\ntwo\n", 5);
-        open_misc_delete(&mut ed);
-        assert_eq!(levels(&ed), 3, "clicking a submenu entry opens it");
-        click(&mut ed, 2, "Delete line", Button::Select);
+        let mut menus = Frontend::open(&mut ed);
+        menus.hover_arrow(&mut ed, 0, "Misc");
+        menus.click(&mut ed, 1, "Delete", Button::Select);
+        assert_eq!(menus.levels(), 3, "clicking a submenu entry opens it");
+        menus.click(&mut ed, 2, "Delete line", Button::Select);
         assert_eq!(ed.text(), b"one\n");
-        assert!(!ed.popups.is_open());
+        assert!(!menus.popups.is_open());
     }
 
     #[test]
     fn adjust_keeps_menus_and_updates_ticks() {
         let mut ed = test_editor("", 0);
-        press(&mut ed, (200, 150), Button::Menu);
-        hover_arrow(&mut ed, 0, "Edit");
-        let overwrite = |ed: &Editor| open_at(ed, 1).menu.items[0].ticked;
-        assert!(!overwrite(&ed));
-        click(&mut ed, 1, "Overwrite", Button::Adjust);
-        assert_eq!((levels(&ed), overwrite(&ed), ed.overwrite), (2, true, true));
+        let mut menus = Frontend::open(&mut ed);
+        menus.hover_arrow(&mut ed, 0, "Edit");
+        let overwrite = |menus: &Frontend| menus.open_at(1).menu.items[0].ticked;
+        assert!(!overwrite(&menus));
+        menus.click(&mut ed, 1, "Overwrite", Button::Adjust);
+        assert_eq!(
+            (menus.levels(), overwrite(&menus), ed.overwrite),
+            (2, true, true)
+        );
     }
 
     #[test]
@@ -222,49 +225,33 @@ mod tests {
     #[test]
     fn entries_show_shortcuts_and_hover_help() {
         let mut ed = test_editor("", 0);
-        press(&mut ed, (200, 150), Button::Menu);
-        hover_arrow(&mut ed, 0, "File...");
-        let shortcut = |ed: &Editor, label: &str| {
-            let items = &open_at(ed, 1).menu.items;
+        let mut menus = Frontend::open(&mut ed);
+        menus.hover_arrow(&mut ed, 0, "File...");
+        let shortcut = |menus: &Frontend, label: &str| {
+            let items = &menus.open_at(1).menu.items;
             items
                 .iter()
                 .find(|i| i.label == label)
                 .and_then(|i| i.shortcut.clone())
         };
-        assert_eq!(shortcut(&ed, "Save as..."), Some("F3".into()));
-        assert_eq!(shortcut(&ed, "Save"), Some("^F3".into()));
-        let at = centre(&ed, 1, "Goto...");
-        hover(&mut ed, at);
+        assert_eq!(shortcut(&menus, "Save as..."), Some("F3".into()));
+        assert_eq!(shortcut(&menus, "Save"), Some("^F3".into()));
+        let at = menus.centre(1, "Goto...");
+        menus.hover(&mut ed, at);
         assert_eq!(
             ed.hover_help().as_deref(),
             Some("Go to a line (hex modes: an address like &1F00)")
         );
-    }
-
-    #[test]
-    fn escape_and_outside_click_close() {
-        let mut ed = test_editor("", 0);
-        let cases = [
-            Input::Key(Stroke::plain(Key::Escape)),
-            Input::Press {
-                x: 5,
-                y: 400,
-                button: Button::Select,
-            },
-        ];
-        for close in cases {
-            press(&mut ed, (200, 150), Button::Menu);
-            ed.handle(close);
-            assert!(!ed.popups.is_open(), "{close:?}");
-        }
+        ed.menu_help(None);
+        assert_eq!(ed.hover_help(), None, "closed menus show no help");
     }
 
     #[test]
     fn menu_click_outside_reopens_at_pointer() {
         let mut ed = test_editor("", 0);
-        press(&mut ed, (200, 150), Button::Menu);
-        press(&mut ed, (20, 300), Button::Menu);
-        assert_eq!(levels(&ed), 1);
-        assert!(open_at(&ed, 0).frame.x < 20);
+        let mut menus = Frontend::open(&mut ed);
+        menus.press(&mut ed, (20, 300), Button::Menu);
+        assert_eq!(menus.levels(), 1);
+        assert!(menus.open_at(0).frame.x < 20);
     }
 }

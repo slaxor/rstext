@@ -35,7 +35,6 @@ impl Editor {
             ),
             Purpose::Insert | Purpose::Open => FilePicker::open(current.as_deref()),
         };
-        self.popups.close();
         self.mini = None;
         self.picker = Some((picker, purpose));
         Action::Redraw

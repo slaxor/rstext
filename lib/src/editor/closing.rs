@@ -25,7 +25,6 @@ impl Editor {
         if !(last_view && self.doc.borrow().modified) {
             return Action::Close;
         }
-        self.popups.close();
         self.mini = None;
         self.closing = Some(
             Dialog::new("File modified", "Save the changes before closing?")

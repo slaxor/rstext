@@ -30,7 +30,7 @@ use crate::clipboard::{Clipboard, Memory};
 use crate::config::Config;
 use crate::document::Document;
 use crate::furniture::{self, Extent, Furniture, Layout, Part};
-use crate::keymap::{Key, Keypress, Stroke};
+use crate::keymap::{Keypress, Stroke};
 use crate::palette::{BLACK, DARK_BLUE, GREY4, LIGHT_BLUE, RED, WHITE};
 use crate::undo::Edit;
 use closing::Closing;
@@ -40,7 +40,7 @@ use modes::Mode;
 use wimp::about::InfoBox;
 use wimp::dialog::Dialog;
 use wimp::filepicker::FilePicker;
-use wimp::popups::Popups;
+use wimp::popups::MenuContext;
 
 const TAB: usize = 8;
 const MARGIN: i32 = 4;
@@ -92,7 +92,8 @@ pub struct Editor {
     binding_key: bool,
     repeat: Option<usize>,
     replaying: u8,
-    popups: Popups,
+    /// What the menu entry under the pointer does.
+    menu_help: Option<String>,
     /// The file picker and what its file is for, while it is shown.
     picker: Option<(FilePicker, files::Purpose)>,
     mini: Option<Mini>,
@@ -145,7 +146,7 @@ impl Editor {
             binding_key: false,
             repeat: None,
             replaying: 0,
-            popups: Popups::default(),
+            menu_help: None,
             picker: None,
             mini: None,
             closing: None,
@@ -295,7 +296,6 @@ impl Editor {
         if let Some(help) = self.hover_help() {
             self.draw_bar_line(canvas, &help);
         }
-        self.popups.draw(canvas, &self.config.font);
         self.draw_picker(canvas);
         self.draw_closing(canvas);
         let bounds = Rect::new(0, 0, self.layout.w, self.layout.h);
@@ -327,7 +327,6 @@ impl Editor {
 
     fn dispatch_once(&mut self, input: Input) -> Action {
         match input {
-            Input::Char(_) if self.popups.is_open() => Action::None,
             Input::Char(c) if self.mini.is_some() => self.mini_char(c),
             Input::Char(c) => self.type_char(c),
             Input::Key(stroke) => self.key(stroke),
@@ -342,14 +341,12 @@ impl Editor {
                 self.anchor = None;
                 Action::None
             }
-            Input::Motion { x, y } if self.popups.is_open() => self.menu_motion(x, y),
             Input::Motion { x, y } if self.slider_drag.is_some() => self.drag_slider(x, y),
             Input::Motion { x, y } if self.dragging => self.move_to(self.pos_at(x, y)),
             Input::Motion { .. } => Action::None,
             Input::Wheel(dy) => self.scroll_by(-dy * WHEEL_LINES),
             Input::Resize { w, h } => {
                 self.layout = Layout { w, h };
-                self.popups.close();
                 self.clamp_scroll();
                 Action::Redraw
             }
@@ -362,13 +359,6 @@ impl Editor {
     }
 
     fn key(&mut self, stroke: Stroke) -> Action {
-        if self.popups.is_open() {
-            if stroke.key != Key::Escape {
-                return Action::None;
-            }
-            self.popups.close();
-            return Action::Redraw;
-        }
         if self.binding_key {
             return self.finish_binding(stroke);
         }
@@ -399,9 +389,6 @@ impl Editor {
     }
 
     fn press(&mut self, x: i32, y: i32, button: Button) -> Action {
-        if self.popups.is_open() {
-            return self.menu_press(x, y, button);
-        }
         if let Some(field) = self.mini_field()
             && field.contains(x, y)
             && button != Button::Menu
@@ -409,7 +396,7 @@ impl Editor {
             return self.mini_click(x, field);
         }
         if button == Button::Menu {
-            return self.open_window_menu(x, y);
+            return self.open_window_menu();
         }
         let reverse = if button == Button::Adjust { -1 } else { 1 };
         match self.layout.hit(x, y) {
@@ -444,7 +431,7 @@ impl Editor {
     }
 
     fn multi_click(&mut self, x: i32, y: i32, count: u8) -> Action {
-        if self.popups.is_open() || self.layout.hit(x, y) != Some(Part::Work) {
+        if self.layout.hit(x, y) != Some(Part::Work) {
             return Action::None;
         }
         self.dragging = false;
@@ -920,6 +907,19 @@ impl wimp::app::View for Editor {
         self.say(message);
     }
 
+    fn menus(&self) -> Option<MenuContext<'_>> {
+        Some(self.menu_context())
+    }
+
+    fn menu_chosen(&mut self, calls: &[wimp::command::Call]) -> Action {
+        self.run(calls)
+    }
+
+    fn menu_help(&mut self, help: Option<String>) -> Action {
+        self.menu_help = help;
+        Action::Redraw
+    }
+
     fn new_window(&mut self) -> Option<Editor> {
         let mut editor = Editor::new(Vec::new(), None, Rc::clone(&self.config));
         editor.clipboard = Rc::clone(&self.clipboard);
@@ -953,6 +953,7 @@ impl wimp::app::View for Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keymap::Key;
 
     fn keys(ks: &[Key]) -> Vec<Input> {
         ks.iter().map(|k| Input::Key(Stroke::plain(*k))).collect()
@@ -1058,7 +1059,10 @@ mod tests {
             (press(630, 5, Button::Select), Action::ToggleSize),
             (press(300, 10, Button::Select), Action::Move),
             (press(630, 470, Button::Select), Action::ResizeDrag),
-            (press(300, 200, Button::Menu), Action::Redraw),
+            (
+                press(300, 200, Button::Menu),
+                Action::Menu("Zap.Window".into()),
+            ),
             (Input::CloseRequest, Action::Close),
         ];
         for (input, want) in cases {
