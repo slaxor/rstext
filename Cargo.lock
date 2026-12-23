@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "rstext"
-version = "1.1.6"
+version = "1.1.10"
 dependencies = [
  "fancy-regex",
  "regex",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "rstext-gui"
-version = "1.1.6"
+version = "1.1.10"
 dependencies = [
  "rstext",
  "wimp",
@@ -2084,7 +2084,7 @@ dependencies = [
 [[package]]
 name = "wimp"
 version = "0.2.10"
-source = "git+https://git.int.m11s.de/slaxor/wimp#067c5536e455d2f77ca918020c633dc66e758fab"
+source = "git+https://git.int.m11s.de/slaxor/wimp#2c615888566b61db0766dc1429c533cfaa4a23dc"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -2354,24 +2354,6 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
-
-[[package]]
-name = "zap"
-version = "1.1.10"
-dependencies = [
- "fancy-regex",
- "regex",
- "wimp",
-]
-
-[[package]]
-name = "zap-gui"
-version = "1.1.10"
-dependencies = [
- "wimp",
- "winit",
- "zap",
-]
 
 [[package]]
 name = "zerocopy"
