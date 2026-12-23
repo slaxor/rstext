@@ -1,8 +1,8 @@
-| zap default menus, in the syntax of Zap's Menus source files.
-| Only commands zap implements appear here; a test keeps it that way.
-| Override with ~/.config/zap/menus
+| rstext default menus, in wimp's Menus syntax.
+| Only commands rstext implements appear here; a test keeps it that way.
+| Override with ~/.config/rstext/menus
 
-.Zap.Window "Zap"
+.Text.Window "rstext"
 	"File..."		SAVE > .File
 	"Selection"		> .Selection
 	"Mode"			> .Mode
@@ -121,13 +121,13 @@
 	"Next mark"		NEXTMARK
 
 .Disassemble "Disassemble"
-	"Object file"		PIPE "objdump -d $ZAP_FILE"
+	"Object file"		PIPE "objdump -d $RSTEXT_FILE"
 	-
-	"x86-64"		PIPE "objdump -D -b binary -m i386:x86-64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
-	"i386"			PIPE "objdump -D -b binary -m i386 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
-	"AArch64"		PIPE "objdump -D -b binary -m aarch64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
-	"ARM"			PIPE "objdump -D -b binary -m arm --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
-	"RISC-V 64"		PIPE "objdump -D -b binary -m riscv:rv64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE"
+	"x86-64"		PIPE "objdump -D -b binary -m i386:x86-64 --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE"
+	"i386"			PIPE "objdump -D -b binary -m i386 --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE"
+	"AArch64"		PIPE "objdump -D -b binary -m aarch64 --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE"
+	"ARM"			PIPE "objdump -D -b binary -m arm --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE"
+	"RISC-V 64"		PIPE "objdump -D -b binary -m riscv:rv64 --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE"
 
 .Search "Search"
 	"Forward"		SEARCHFORWARD

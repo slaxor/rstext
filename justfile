@@ -19,10 +19,10 @@ fix:
     cargo fmt --all
 
 run *args:
-    cargo run -p zap-gui -- {{ args }}
+    cargo run -p rstext-gui -- {{ args }}
 
 snapshot out="snapshot.ppm" file="lib/src/gap.rs" scale="1":
-    cargo run -p zap --example snapshot -- {{ out }} {{ file }} {{ scale }}
+    cargo run -p rstext --example snapshot -- {{ out }} {{ file }} {{ scale }}
 
 # Sets the version in Cargo.toml and Cargo.lock and refreshes outputHashes.json.
 bump version='patch':
@@ -43,7 +43,7 @@ wimp:
 
 # Builds the browser version into target/web.
 web:
-    bash "$(just wimp-dir)/scripts/web.sh" zap-gui zap
+    bash "$(just wimp-dir)/scripts/web.sh" rstext-gui rstext
 
 # wimp's checkout, where the scripts are that wimp's applications share.
 [private]

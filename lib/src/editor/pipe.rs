@@ -2,9 +2,9 @@
 //! Running the selection (or the whole file) through a shell command:
 //! `PIPE` shows the output in a new read-only window, `FILTER` replaces
 //! the input with it. The command reads the bytes on stdin and also finds
-//! them in the file `$ZAP_FILE`; `$ZAP_OFFSET` is where they start, as
+//! them in the file `$RSTEXT_FILE`; `$RSTEXT_OFFSET` is where they start, as
 //! `0x` hex. That is enough to drive a disassembler, e.g.
-//! `objdump -D -b binary -m i386:x86-64 --adjust-vma=$ZAP_OFFSET $ZAP_FILE`.
+//! `objdump -D -b binary -m i386:x86-64 --adjust-vma=$RSTEXT_OFFSET $RSTEXT_FILE`.
 
 use std::ops::Range;
 use std::rc::Rc;

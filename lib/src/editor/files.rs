@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn files_opened_from_untouched_windows_take_their_place() {
-        let path = std::env::temp_dir().join(format!("zap-replace-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rstext-replace-{}", std::process::id()));
         std::fs::write(&path, "opened").expect("temp file");
         let mut ed = test_editor("", 0);
         run_str(&mut ed, "FINDFILE");
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn files_handed_over_take_untouched_windows() {
-        let path = std::env::temp_dir().join(format!("zap-handed-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rstext-handed-{}", std::process::id()));
         std::fs::write(&path, "handed").expect("temp file");
         for touched in [false, true] {
             let mut ed = test_editor(if touched { "mine" } else { "" }, 0);
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn insert_and_open_take_the_chosen_file() {
-        let path = std::env::temp_dir().join(format!("zap-pick-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rstext-pick-{}", std::process::id()));
         std::fs::write(&path, "inserted ").expect("temp file");
         let mut ed = test_editor("text", 0);
         run_str(&mut ed, "INSERTFILE");

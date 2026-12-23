@@ -6,12 +6,12 @@ mod settings;
 use std::error::Error;
 use std::rc::Rc;
 
+use rstext::editor::{Editor, Restorer};
 use settings::{Invocation, invocation, load_config};
 use wimp::crash::{self, Destination};
 use wimp::frontend;
-use zap::editor::{Editor, Restorer};
 
-const APP: &str = "zap";
+const APP: &str = "rstext";
 /// Where crash reports go: release builds get it from the CI (variables
 /// CRASH_REPORTS_ENDPOINT, _BUCKET, _KEY_ID, secret _SECRET); others
 /// keep reports on disk.
@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let paths = match invocation() {
         Invocation::Help => {
             println!(
-                "usage: zap [--help] [file...]\n\n{}",
+                "usage: rstext [--help] [file...]\n\n{}",
                 Editor::help_text(&config)
             );
             return Ok(());

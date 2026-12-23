@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Zap's learned key sequences and the universal argument: LEARN records
+//! Learned key sequences and the universal argument: LEARN records
 //! key presses (including those typed into the minibuffer), EXECUTE
 //! replays them, BINDTOKEY puts them on a key for the session, and
 //! UNIVERSALARG repeats the next key press.

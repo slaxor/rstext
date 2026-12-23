@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! A Zap window: one view onto a shared [`Document`] with its own caret,
+//! A window: one view onto a shared [`Document`] with its own caret,
 //! selection, scrolling, mode, menus and minibuffer. Keys, menu entries and
-//! the command prompt all run Zap commands, see [`commands`].
+//! the command prompt all run commands, see [`commands`].
 
 mod closing;
 mod commands;
@@ -67,7 +67,7 @@ struct Glyph {
     ch: char,
 }
 
-/// One Zap window onto one document.
+/// One window onto one document.
 pub struct Editor {
     config: Rc<Config>,
     clipboard: Rc<RefCell<dyn Clipboard>>,
@@ -262,7 +262,7 @@ impl Editor {
         self.caret
     }
 
-    /// Window title the way Zap shows it: filename, ` *` when modified.
+    /// Window title: filename, ` *` when modified.
     pub fn title(&self) -> String {
         self.doc.borrow().title()
     }
@@ -1061,7 +1061,7 @@ mod tests {
             (press(630, 470, Button::Select), Action::ResizeDrag),
             (
                 press(300, 200, Button::Menu),
-                Action::Menu("Zap.Window".into()),
+                Action::Menu("Text.Window".into()),
             ),
             (Input::CloseRequest, Action::Close),
         ];

@@ -51,7 +51,7 @@ impl Config {
     pub fn from_sources(keys: &str, menus: &str) -> Result<Self, ConfigError> {
         Ok(Self {
             font: Font::spleen(),
-            about: wimp::about!("zap"),
+            about: wimp::about!("rstext"),
             keys: Keymap::parse(keys).map_err(ConfigError::Keys)?,
             menus: MenuSet::parse(menus, &[]).map_err(ConfigError::Menus)?,
             macros: RefCell::default(),
@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn builtin_has_window_menu() {
         let config = Config::builtin();
-        assert!(config.menus.get("Zap.Window").is_some());
+        assert!(config.menus.get("Text.Window").is_some());
     }
 
     #[test]

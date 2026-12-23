@@ -1,10 +1,9 @@
-| zap default keymap: [s][c]Key  COMMAND[:COMMAND...]
+| rstext default keymap: [s][c]Key  COMMAND[:COMMAND...]
 | s = Shift, c = Ctrl. Plain typing inserts characters and needs no binding.
-| Follows Zap's defaults where a PC keyboard has the key; Delete and End
-| behave PC-style (RISC OS: Delete erases left, Copy/End erases right).
-| Override with ~/.config/zap/keys
+| Delete and End behave PC-style.
+| Override with ~/.config/rstext/keys
 
-| cursor movement: Shift = word/page, Ctrl = line/file ends (as RISC OS)
+| cursor movement: Shift = word/page, Ctrl = line/file ends
 Left		LEFT
 Right		RIGHT
 Up		UP
@@ -38,7 +37,7 @@ cK		DELTOEND
 cJ		INDENT
 sTab		OUTDENT
 
-| selection and clipboard (Zap: ^C/^V copy/move the selection to the caret)
+| selection and clipboard (^C/^V copy/move the selection to the caret)
 cSpace		SELREGION
 cT		SELECTBUFFER
 cZ		CLEARSEL
@@ -68,7 +67,7 @@ F6		TOGGLEMARK
 sF6		LASTMARK
 sF9		NEXTMARK
 
-| function keys as in Zap
+| function keys
 F1		EXECUTE
 cL		LEARN
 cF8		BINDTOKEY

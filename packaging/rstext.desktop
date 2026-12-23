@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=zap
+Name=rstext
 GenericName=Text editor
-Comment=Text editor in the manner of the RISC OS editor Zap
-Exec=zap %F
-Icon=zap
+Comment=Text and hex editor
+Exec=rstext %F
+Icon=rstext
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/plain;

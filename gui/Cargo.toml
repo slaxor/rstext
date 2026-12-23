@@ -1,5 +1,5 @@
 [package]
-name = "zap-gui"
+name = "rstext-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,10 +7,10 @@ authors.workspace = true
 homepage.workspace = true
 
 [[bin]]
-name = "zap"
+name = "rstext"
 path = "src/main.rs"
 
 [dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "rwh_06"] }
-zap = { path = "../lib" }
+rstext = { path = "../lib" }
 wimp = { workspace = true, features = ["winit"] }

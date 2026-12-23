@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Byte gap buffer, the same split-buffer model Zap uses for file data.
+//! Byte gap buffer: the file data split at the caret.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -127,7 +127,7 @@ mod tests {
     fn edits() {
         use Op::*;
         let cases: &[(&str, &[Op], &str)] = &[
-            ("", &[Ins(0, "zap")], "zap"),
+            ("", &[Ins(0, "rstext")], "rstext"),
             ("ac", &[Ins(1, "b")], "abc"),
             ("hello", &[Del(1..4)], "ho"),
             ("abc", &[Ins(3, "d"), Ins(0, "_"), Del(1..2)], "_bcd"),

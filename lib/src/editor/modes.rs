@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Display modes: Text, and Zap's hex modes Byte, HalfWord, Word and
+//! Display modes: Text, and the hex modes Byte, HalfWord, Word and
 //! DoubleWord. Everything that depends on how bytes map to rows and
 //! columns asks here; text mode answers from the line index.
 
@@ -26,7 +26,7 @@ const NAMES: [(&str, Mode); 5] = [
 ];
 
 impl Mode {
-    /// Mode called `name` as in Zap's `MODEN "Byte"`, any case.
+    /// Mode called `name` as in `MODEN "Byte"`, any case.
     pub(super) fn by_name(name: &str) -> Option<Mode> {
         NAMES
             .iter()

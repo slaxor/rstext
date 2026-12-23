@@ -10,7 +10,7 @@ version = "1.1.10"
 edition = "2024"
 license = "GPL-3.0-only"
 authors = ["Sascha Teske"]
-homepage = "https://git.int.m11s.de/slaxor/zap"
+homepage = "https://git.int.m11s.de/slaxor/rstext"
 
 [profile.release]
 lto = true

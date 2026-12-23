@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Translation of winit input into zap's toolkit-independent input.
+//! Translation of winit input into rstext's toolkit-independent input.
 
 use std::time::{Duration, Instant};
 
 use winit::event::{KeyEvent, MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
 use winit::window::WindowId;
-use zap::editor::{Button, Input};
-use zap::keymap::{Key, Stroke};
+use rstext::editor::{Button, Input};
+use rstext::keymap::{Key, Stroke};
 
 const MULTI_CLICK_TIME: Duration = Duration::from_millis(400);
 const MULTI_CLICK_SLOP: i32 = 4;

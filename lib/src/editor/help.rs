@@ -9,12 +9,12 @@ use crate::command::{Call, render};
 use crate::config::Config;
 
 const INTRO: &str = "\
-Zap help                                   close this window with ^F2
+rstext help                                close this window with ^F2
 
 Mouse
   Select (left)    place the caret; drag to select; double click: word,
                    triple click: line
-  Menu (middle)    the Zap menu; move onto an arrow to open a submenu,
+  Menu (middle)    the window menu; move onto an arrow to open a submenu,
                    the bottom line tells what the entry under the pointer does
   Adjust (right)   extend the selection; choose a menu entry and keep the
                    menu open; on scroll arrows: scroll the other way
@@ -53,9 +53,9 @@ Learned keys
 
 const OUTRO: &str = "
 Configuration
-  ~/.config/zap/keys    key bindings, one per line: [s][c]Key COMMAND[:COMMAND]
+  ~/.config/rstext/keys    key bindings, one per line: [s][c]Key COMMAND[:COMMAND]
                         e.g. \"cS SEARCHFORWARD\" or \"scD DELLINE:UP\"
-  ~/.config/zap/menus   menus in the syntax of Zap's Menus source files
+  ~/.config/rstext/menus   menus in wimp's Menus syntax
   WIMP_SCALE=n          pixel scale, normally taken from the display
 ";
 

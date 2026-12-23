@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Zap's minibuffer: a prompt line at the bottom of the window for
+//! The minibuffer: a prompt line at the bottom of the window for
 //! search, replace, goto, filenames, commands, counts and questions.
 //! The same line shows messages until the next key press.
 
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn save_as_writes_and_clears_modified() {
-        let path = std::env::temp_dir().join(format!("zap-save-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rstext-save-test-{}", std::process::id()));
         let mut ed = test_editor("", 0);
         feed(&mut ed, typing("hi"));
         run_str(&mut ed, "SAVE");

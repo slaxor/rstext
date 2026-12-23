@@ -1412,6 +1412,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rstext"
+version = "1.1.6"
+dependencies = [
+ "fancy-regex",
+ "regex",
+ "wimp",
+]
+
+[[package]]
+name = "rstext-gui"
+version = "1.1.6"
+dependencies = [
+ "rstext",
+ "wimp",
+ "winit",
+]
+
+[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

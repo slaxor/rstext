@@ -8,7 +8,7 @@ use wimp::popups::{MenuContext, MenuHost};
 
 use super::{Action, Editor};
 
-const WINDOW_MENU: &str = "Zap.Window";
+const WINDOW_MENU: &str = "Text.Window";
 
 impl MenuHost for Editor {
     fn known(&self, calls: &[Call]) -> bool {
@@ -35,7 +35,7 @@ impl Editor {
     }
 
     /// What the highlighted entry of the innermost menu does, shown in the
-    /// bottom line like RISC OS interactive help.
+    /// bottom line as interactive help.
     pub(super) fn hover_help(&self) -> Option<String> {
         self.menu_help.clone()
     }
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn unknown_commands_and_dynamic_menus_are_shaded() {
-        let src = ".Zap.Window \"Zap\"\n\t\"Mode\" > MODELIST\n\t\"Spell\" SPELL\n\t\"Undo\" FASTUNDO\n\t\"Lost\" > .Nowhere\n";
+        let src = ".Text.Window \"rstext\"\n\t\"Mode\" > MODELIST\n\t\"Spell\" SPELL\n\t\"Undo\" FASTUNDO\n\t\"Lost\" > .Nowhere\n";
         let config = crate::config::Config::from_sources(crate::config::DEFAULT_KEYS, src)
             .expect("config parses");
         let ed = Editor::new(Vec::new(), None, Rc::new(config));

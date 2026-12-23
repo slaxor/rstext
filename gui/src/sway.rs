@@ -25,12 +25,12 @@ impl Sway {
         })
     }
 
-    /// Marks the focused window as zap window `n`.
+    /// Marks the focused window as rstext window `n`.
     pub fn mark_focused(&self, n: u64) -> io::Result<()> {
         self.command(&format!("mark --add {}", mark(n)))
     }
 
-    /// Focuses zap window `n`, which must have been marked before.
+    /// Focuses rstext window `n`, which must have been marked before.
     pub fn focus(&self, n: u64) -> io::Result<()> {
         self.command(&format!("[con_mark=\"{}\"] focus", mark(n)))
     }
@@ -52,7 +52,7 @@ impl Sway {
 }
 
 fn mark(n: u64) -> String {
-    format!("zap-{}-{n}", std::process::id())
+    format!("rstext-{}-{n}", std::process::id())
 }
 
 fn frame(kind: u32, payload: &str) -> Vec<u8> {
@@ -83,7 +83,7 @@ mod tests {
 
     fn fake_sway(reply: &'static str) -> (Sway, thread::JoinHandle<String>) {
         let dir = std::env::temp_dir().join(format!(
-            "zap-sway-test-{}-{}",
+            "rstext-sway-test-{}-{}",
             std::process::id(),
             reply.len()
         ));
@@ -129,7 +129,7 @@ mod tests {
             let sent = server.join().expect("server thread");
             assert_eq!(
                 sent,
-                format!("[con_mark=\"zap-{}-7\"] focus", std::process::id())
+                format!("[con_mark=\"rstext-{}-7\"] focus", std::process::id())
             );
             assert_eq!(result.is_ok(), ok, "{reply}");
             std::fs::remove_file(&sway.socket).expect("cleanup");

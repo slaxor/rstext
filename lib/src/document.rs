@@ -70,7 +70,7 @@ impl Document {
         Ok(Self::new(bytes, Some(path)))
     }
 
-    /// Title as Zap shows it: filename (or label), ` *` when modified.
+    /// Title: filename (or label), ` *` when modified.
     pub fn title(&self) -> String {
         let name = match (&self.path, &self.label) {
             (Some(p), _) => wimp::filetype::shown_path(p),

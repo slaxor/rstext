@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Renders a sample window headless and writes it as a PPM image.
 //!
-//! usage: cargo run -p zap --example snapshot -- out.ppm [file] [scale]
+//! usage: cargo run -p rstext --example snapshot -- out.ppm [file] [scale]
 
 use std::io::Write;
 use std::rc::Rc;
 
-use zap::canvas::Canvas;
-use zap::config::Config;
-use zap::editor::{Button, Editor, Input};
+use rstext::canvas::Canvas;
+use rstext::config::Config;
+use rstext::editor::{Button, Editor, Input};
 
 const W: u32 = 640;
 const H: u32 = 400;

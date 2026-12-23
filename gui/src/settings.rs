@@ -5,8 +5,8 @@ use std::env;
 use std::error::Error;
 use std::path::PathBuf;
 
+use rstext::config::{self, Config};
 use wimp::frontend;
-use zap::config::{self, Config};
 
 /// What the command line asks for.
 pub enum Invocation {
@@ -14,7 +14,7 @@ pub enum Invocation {
     Edit(Vec<PathBuf>),
 }
 
-/// Parses `zap [--help] [file...]`.
+/// Parses `rstext [--help] [file...]`.
 pub fn invocation() -> Invocation {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -23,7 +23,7 @@ pub fn invocation() -> Invocation {
     Invocation::Edit(args.into_iter().map(PathBuf::from).collect())
 }
 
-/// Keys and menus from `~/.config/zap/` (Windows: `%APPDATA%\zap\`), each
+/// Keys and menus from `~/.config/rstext/` (Windows: `%APPDATA%\rstext\`), each
 /// falling back to the bundled one.
 pub fn load_config() -> Result<Config, Box<dyn Error>> {
     let keys = frontend::read_config(super::APP, "keys", config::DEFAULT_KEYS)?;

@@ -1,17 +1,17 @@
-# !zap (The Editor that used to be THE EDITOR)
+# rstext
 
-A small text and hex editor in the style of Zap on RISC OS.
+A small text and hex editor, keyboard first, with a minibuffer and hex modes.
 
 ## Layout
 
 - `lib/` — core library, public API
-- `gui/` — the `zap` binary (winit + softbuffer), consumes `lib`'s public API only
+- `gui/` — the `rstext` binary (winit + softbuffer), consumes `lib`'s public API only
 
 ## Platforms
 
 Linux (Wayland, X11; window focus via sway IPC under sway), macOS and
-Windows. Keys and menus are read from `~/.config/zap/{keys,menus}`
-(`$XDG_CONFIG_HOME/zap`, on Windows `%APPDATA%\zap`). On macOS Cmd works
+Windows. Keys and menus are read from `~/.config/rstext/{keys,menus}`
+(`$XDG_CONFIG_HOME/rstext`, on Windows `%APPDATA%\rstext`). On macOS Cmd works
 as Ctrl. `PIPE`/`FILTER` need `sh` (on Windows e.g. from Git for Windows).
 
 ## Releases

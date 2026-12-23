@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Zap commands implemented by the editor. Names follow Zap, so its keys
-//! and menus files can be reused; anything not listed here is unknown and
-//! shows up shaded in menus.
+//! Commands implemented by the editor; anything not listed here is
+//! unknown and shows up shaded in menus.
 
 use std::rc::Rc;
 
@@ -14,7 +13,7 @@ use crate::command::Call;
 
 type Handler = fn(&mut Editor, &Call) -> Action;
 
-/// A command: its Zap name, a one-line description for the help window
+/// A command: its name, a one-line description for the help window
 /// and menu hover help, and what it does.
 pub(super) struct Command {
     pub(super) name: &'static str,
@@ -29,7 +28,7 @@ const fn cmd(name: &'static str, help: &'static str, run: Handler) -> Command {
 pub(super) const COMMANDS: &[Command] = &[
     cmd(
         "INFO",
-        "Which zap this is: version, authors, license",
+        "Which rstext this is: version, authors, license",
         |ed, _| {
             ed.info.open(&ed.config.about);
             Action::Redraw
@@ -144,12 +143,12 @@ pub(super) const COMMANDS: &[Command] = &[
     }),
     cmd(
         "COPYSEL",
-        "Copy the selection to the caret (RISC OS block copy)",
+        "Copy the selection to the caret (block copy)",
         |ed, _| ed.copy_selection_to_caret(),
     ),
     cmd(
         "MOVESEL",
-        "Move the selection to the caret (RISC OS block move)",
+        "Move the selection to the caret (block move)",
         |ed, _| ed.move_selection_to_caret(),
     ),
     cmd(

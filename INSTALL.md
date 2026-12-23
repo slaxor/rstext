@@ -1,14 +1,14 @@
-# Installing zap
+# Installing rstext
 
-Every release on <https://git.int.m11s.de/slaxor/zap/releases> carries:
+Every release on <https://git.int.m11s.de/slaxor/rstext/releases> carries:
 
 | System | File | Install with |
 | --- | --- | --- |
 | Debian, Ubuntu | `zap_<version>_amd64.deb` (or `arm64`) | `sudo apt install ./zap_<version>_amd64.deb` |
-| Fedora, openSUSE | `zap-<version>-1.x86_64.rpm` (or `aarch64`) | `sudo dnf install ./zap-<version>-1.x86_64.rpm` |
-| Arch | `zap-<version>-1-x86_64.pkg.tar.zst` (or `aarch64`) | `sudo pacman -U ./zap-<version>-1-x86_64.pkg.tar.zst` |
-| Windows | `zap-<version>-windows-x64-setup.exe` | run it |
-| anything else | `zap-v<version>-<target>.tar.gz` / `.zip` | unpack, run `zap` |
+| Fedora, openSUSE | `rstext-<version>-1.x86_64.rpm` (or `aarch64`) | `sudo dnf install ./rstext-<version>-1.x86_64.rpm` |
+| Arch | `rstext-<version>-1-x86_64.pkg.tar.zst` (or `aarch64`) | `sudo pacman -U ./rstext-<version>-1-x86_64.pkg.tar.zst` |
+| Windows | `rstext-<version>-windows-x64-setup.exe` | run it |
+| anything else | `rstext-v<version>-<target>.tar.gz` / `.zip` | unpack, run `rstext` |
 
 `SHA256SUMS` lists the checksums: `sha256sum --check --ignore-missing SHA256SUMS`.
 
@@ -19,7 +19,7 @@ There is no ready-made macOS build. With Rust installed
 (<https://rustup.rs>):
 
 ```sh
-cargo install --locked --git https://git.int.m11s.de/slaxor/zap zap-gui
+cargo install --locked --git https://git.int.m11s.de/slaxor/rstext rstext-gui
 ```
 
 ## Nix
@@ -27,31 +27,31 @@ cargo install --locked --git https://git.int.m11s.de/slaxor/zap zap-gui
 Run it without installing:
 
 ```sh
-nix run git+https://git.int.m11s.de/slaxor/zap
+nix run git+https://git.int.m11s.de/slaxor/rstext
 ```
 
 Install it into your profile:
 
 ```sh
-nix profile install git+https://git.int.m11s.de/slaxor/zap
+nix profile install git+https://git.int.m11s.de/slaxor/rstext
 ```
 
 Or take it into a NixOS or Home Manager flake:
 
 ```nix
 {
-  inputs.zap.url = "git+https://git.int.m11s.de/slaxor/zap";
+  inputs.rstext.url = "git+https://git.int.m11s.de/slaxor/rstext";
 
   # NixOS
-  environment.systemPackages = [ inputs.zap.packages.x86_64-linux.default ];
+  environment.systemPackages = [ inputs.rstext.packages.x86_64-linux.default ];
   # Home Manager
-  home.packages = [ inputs.zap.packages.x86_64-linux.default ];
+  home.packages = [ inputs.rstext.packages.x86_64-linux.default ];
 }
 ```
 
 ## In the browser
 
-<https://zap.m11s.de/> runs the version of the latest release.
+<https://rstext.m11s.de/> runs the version of the latest release.
 Its files stay in the browser (local storage, a few MB) under `/home`:
 
 - **in:** the upload field above the window, or drop files on the page
