@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "rstext"
-version = "1.1.10"
+version = "2.0.0"
 dependencies = [
  "fancy-regex",
  "regex",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "rstext-gui"
-version = "1.1.10"
+version = "2.0.0"
 dependencies = [
  "rstext",
  "wimp",
