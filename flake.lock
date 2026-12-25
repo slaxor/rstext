@@ -73,11 +73,11 @@
         "rev": "894645c0bb041dd8165d31a93d3994ae84428fe9",
         "revCount": 53,
         "type": "git",
-        "url": "https://git.int.m11s.de/slaxor/wimp"
+        "url": "https://github.com/slaxor/wimp"
       },
       "original": {
         "type": "git",
-        "url": "https://git.int.m11s.de/slaxor/wimp"
+        "url": "https://github.com/slaxor/wimp"
       }
     }
   },

@@ -1,6 +1,6 @@
 # Installing rstext
 
-Every release on <https://git.int.m11s.de/slaxor/rstext/releases> carries:
+Every release on <https://github.com/slaxor/rstext/releases> carries:
 
 | System | File | Install with |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ There is no ready-made macOS build. With Rust installed
 (<https://rustup.rs>):
 
 ```sh
-cargo install --locked --git https://git.int.m11s.de/slaxor/rstext rstext-gui
+cargo install --locked --git https://github.com/slaxor/rstext rstext-gui
 ```
 
 ## Nix
@@ -27,20 +27,20 @@ cargo install --locked --git https://git.int.m11s.de/slaxor/rstext rstext-gui
 Run it without installing:
 
 ```sh
-nix run git+https://git.int.m11s.de/slaxor/rstext
+nix run git+https://github.com/slaxor/rstext
 ```
 
 Install it into your profile:
 
 ```sh
-nix profile install git+https://git.int.m11s.de/slaxor/rstext
+nix profile install git+https://github.com/slaxor/rstext
 ```
 
 Or take it into a NixOS or Home Manager flake:
 
 ```nix
 {
-  inputs.rstext.url = "git+https://git.int.m11s.de/slaxor/rstext";
+  inputs.rstext.url = "git+https://github.com/slaxor/rstext";
 
   # NixOS
   environment.systemPackages = [ inputs.rstext.packages.x86_64-linux.default ];
